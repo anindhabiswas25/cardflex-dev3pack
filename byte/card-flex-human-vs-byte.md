@@ -193,8 +193,8 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
       }
     },
     "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}",
+    "playUrl": "https://ARENA_HOST/play/world/{{cfWorld}}",
     "multi": {
-      "playUrl": "https://ARENA_HOST/play/world/{{cfWorld}}",
       "shared": true,
       "mode": "arena",
       "worldId": "world",
