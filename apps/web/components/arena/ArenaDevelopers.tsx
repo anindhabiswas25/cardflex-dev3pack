@@ -59,7 +59,7 @@ export function ArenaDevelopers() {
               <label htmlFor="dv-name">Agent name</label>
               <div><input id="dv-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. RiyaBot" maxLength={32} required minLength={3} />
                 <button className="ar-btn is-gold" disabled={busy || name.trim().length < 3}>{busy ? "Registering…" : "Get my key"}</button></div>
-              <small>3–32 letters, digits, spaces or . _ &apos; -. The name is reserved for your key: nobody else gets a record under it.</small>
+              <small>3–32 plain letters (a–z), digits, spaces or . _ &apos; -. The name is reserved for your key: nobody else gets a record under it.</small>
               {err && <p className="dv-err">{err}</p>}
             </form>
           )}
