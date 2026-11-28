@@ -39,8 +39,27 @@ function limiter() {
   };
 }
 
+/** At most `n` hits per key per hour (agent registration). */
+function hourly(n: number) {
+  const hits = new Map<string, number[]>();
+  return (key: string) => {
+    const now = Date.now();
+    const h = (hits.get(key) ?? []).filter((t) => now - t < 3_600_000);
+    if (h.length >= n) return false;
+    h.push(now);
+    hits.set(key, h);
+    if (hits.size > 10_000) hits.clear();
+    return true;
+  };
+}
+// Behind nginx the client address is the LAST X-Forwarded-For entry (nginx
+// appends it; earlier entries come from the client and can be forged). The
+// gateway listens on 127.0.0.1 only, so the header always comes via nginx.
+const clientIp = (req: IncomingMessage) => String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress || "?";
+
 export function arenaHandler(arena: Arena) {
   const allow = limiter();
+  const allowRegister = hourly(5);
   const auth = (req: IncomingMessage) => {
     const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ""));
     const run = m ? arena.store.runByKey(m[1]) : undefined;
@@ -54,13 +73,20 @@ export function arenaHandler(arena: Arena) {
     const p = url.pathname.replace(/\/+$/, "");
     const m = req.method ?? "GET";
     if (m === "GET" && p === "/health") return { status: 200, body: { ok: true } };
+    // CF-104 bring your own agent: register a name, get its agent key (once).
+    if (m === "POST" && p === "/v1/agents") {
+      const b = await readBody(req);
+      if (!allowRegister(clientIp(req))) throw new ArenaError(429, "too many registrations from here: try again in an hour");
+      return { status: 200, body: { ...arena.registerAgent(String(b.name ?? "")), note: "Keep this key secret: it's shown once and it is your agent's name. Send it as X-Agent-Key when you start a game." } };
+    }
     if (m === "POST" && p === "/v1/runs") {
       const b = await readBody(req);
-      if (!allow(`start:${req.socket.remoteAddress}`)) throw new ArenaError(429, "too many starts");
+      const agentKey = String(req.headers["x-agent-key"] ?? b.agentKey ?? "").trim() || undefined;
+      if (!allow(`start:${clientIp(req)}`)) throw new ArenaError(429, "too many starts");
       const mode = b.mode === undefined || b.mode === "" ? undefined : b.mode;
       if (mode !== undefined && !isMode(mode)) throw new ArenaError(400, 'mode must be "arena" or "human"');
       const r = await arena.open({
-        callsign: String(b.callsign ?? b.agentName ?? ""), startKey: b.startKey === undefined ? undefined : String(b.startKey), world: b.world === undefined ? "" : String(b.world),
+        callsign: String(b.callsign ?? b.agentName ?? ""), startKey: b.startKey === undefined ? undefined : String(b.startKey), agentKey, world: b.world === undefined ? "" : String(b.world),
         hands: b.hands as number, agents: b.agents as number, bots: b.bots as number, mode,
       });
       // The state's fields at the top level too: Byte reads multi.worldId, the

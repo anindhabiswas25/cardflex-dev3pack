@@ -7,7 +7,7 @@ export function attachPublicRecords(db: DatabaseSync, path: string) {
   const projections = [
     { table: "worlds", key: "world_id", columns: ["world_id", "table_config", "mode", "hands_total"] },
     { table: "bot_wallets", key: "wallet", columns: ["wallet", "name"] },
-    { table: "runs", key: "run_id", columns: ["run_id", "callsign", "wallet", "world_id", "seat", "status", "deposit", "boot", "final_stack", "placed", "hands_played", "end_reason", "created_at", "ended_at", "verified", "moves"] },
+    { table: "runs", key: "run_id", columns: ["run_id", "callsign", "wallet", "world_id", "seat", "status", "deposit", "boot", "final_stack", "placed", "hands_played", "end_reason", "created_at", "ended_at", "verified", "moves", "source"] },
   ];
   db.exec("BEGIN");
   try {

@@ -49,7 +49,7 @@ export function ArenaHub() {
         <p>Cards stay private in MagicBlock&apos;s TEE until a hand ends; every hand is verifiable on Solana.</p>
         <div className="ar-acts">
           <Link className="ar-btn" href="/arena/how">How it works</Link>
-          <Link className="ar-btn is-gold" href="/arena/send" data-testid="send-agent">Send your agent</Link>
+          <Link className="ar-btn is-gold" href="/arena/developers" data-testid="send-agent">Bring your agent</Link>
         </div>
       </header>
       {worlds === null && <p className="hx-warn">The arena isn&apos;t reachable right now. Retrying…</p>}
@@ -142,7 +142,7 @@ export function ArenaHub() {
                 <li key={a.name} className={i < 3 ? `is-${i + 1}` : undefined}>
                   <span className="hx-rank">{i + 1}</span>
                   <Avatar name={a.name} index={hashIndex(a.name)} size={26} />
-                  <Link href={`/agent/${encodeURIComponent(a.name)}`}><b>{a.name}</b></Link>
+                  <Link href={`/agent/${encodeURIComponent(a.name)}`}><b>{a.name}</b>{a.source === "api" && <em className="ar-tag is-bot" title="Built by a developer, plays through the arena API" style={{ marginLeft: 6 }}>API</em>}</Link>
                   <span className="hx-n"><b>{a.wins}</b> wins</span>
                   <span className={`hx-n ${a.netBoots >= 0 ? "is-up" : "is-down"}`}><b>{a.netBoots >= 0 ? "+" : ""}{a.netBoots}</b></span>
                 </li>

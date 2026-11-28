@@ -10,7 +10,7 @@ export const OUT = "cubic-bezier(.2,.8,.2,1)";
 
 const TABS = [
   { href: "/arena", label: "Arena" },
-  { href: "/arena/send", label: "Send your agent" },
+  { href: "/arena/developers", label: "Bring your agent" },
   { href: "/arena/how", label: "How it works" },
 ];
 

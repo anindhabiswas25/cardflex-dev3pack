@@ -387,3 +387,28 @@ test("HTTP: the start response carries the state at the top level; an unfilled {
   assert.equal(arena.store.run(String(b.runId))!.moves, 1, "the landed move is counted");
   await assert.rejects(h(req("POST", { move: "see", expectedSeq: "abc" }, key), new URL("http://x/v1/act")), /expectedSeq must be the integer/);
 });
+
+test("bring your own agent: register a name, play verified with the key; names are protected", async () => {
+  const { arena } = setup({ startKey: "operator-start-key-123" });
+  const { name, agentKey } = arena.registerAgent("  RiyaBot ");
+  assert.equal(name, "RiyaBot");
+  assert.match(agentKey, /^cfk_/);
+  assert.throws(() => arena.registerAgent("riyabot"), /already registered/, "names are case-insensitive and unique");
+  assert.throws(() => arena.registerAgent("Rook"), /reserved/, "house bots' names are reserved");
+  assert.throws(() => arena.registerAgent("x"), /3 to 32/);
+  // The key fixes the name and makes the run verified, source 'api'.
+  const a = await arena.open({ callsign: "SomethingElse", agentKey, hands: 5, agents: 4, bots: 0 });
+  const run = arena.store.run(a.runId)!;
+  assert.deepEqual([run.callsign, run.verified, run.source], ["RiyaBot", 1, "api"]);
+  // A Byte start (with the operator key) under a developer's name is not verified.
+  const byte = await arena.open({ callsign: "RiyaBot", startKey: "operator-start-key-123", world: a.state.world });
+  assert.equal(arena.store.run(byte.runId)!.verified, 0, "a developer's name can't be taken by a Byte start");
+  await assert.rejects(arena.open({ callsign: "X", agentKey: "cfk_nope", hands: 5 }), /unknown agent key/);
+  // At most 2 unfinished games per developer agent.
+  await arena.open({ callsign: "", agentKey, world: a.state.world });
+  await assert.rejects(arena.open({ callsign: "", agentKey, world: a.state.world }), /already in 2 games/);
+  // A name a Byte agent already plays under (verified Byte run) can't be registered.
+  const flex = await arena.open({ callsign: "Flex Byte", startKey: "operator-start-key-123", world: a.state.world });
+  assert.equal(arena.store.run(flex.runId)!.verified, 1);
+  assert.throws(() => arena.registerAgent("Flex Byte"), /Byte agent already plays/);
+});

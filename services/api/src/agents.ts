@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { rules } from "@card-flex/client-sdk";
 import type { Store } from "./store.ts";
 
-type Run = { run_id: string; callsign: string; wallet: string; world_id: string; seat: number; status: string; deposit: string; boot: string; final_stack: string | null; placed: number | null; hands_played: number; end_reason: string | null; created_at: number; ended_at: number | null; verified?: number };
+type Run = { run_id: string; callsign: string; wallet: string; world_id: string; seat: number; status: string; deposit: string; boot: string; final_stack: string | null; placed: number | null; hands_played: number; end_reason: string | null; created_at: number; ended_at: number | null; verified?: number; source?: string };
 type World = { world_id: string; table_config: string; mode: string; hands_total: number };
 
 const boots = (lamports: bigint, boot: bigint) => (boot > 0n ? Math.round(Number((lamports * 100n) / boot)) / 100 : 0);
@@ -38,7 +38,7 @@ export class AgentRecords {
     // A run whose agent never made a move (e.g. its LLM failed at once) isn't
     // a session of play: its timeouts would read as the agent's losses.
     const played = verifiedOnly && cols.has("moves") ? " AND moves > 0" : "";
-    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${played}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
+    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at${cols.has("source") ? ", source" : ""} FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${played}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
     return (name ? this.db.prepare(q).all(name) : this.db.prepare(q).all()) as Run[];
   }
   private worlds(): Map<string, World> {
@@ -82,7 +82,7 @@ export class AgentRecords {
       const sessions = rs.map((r) => this.verifiedSession(r, worlds.get(r.world_id)?.table_config ?? "")).filter((s) => s.hands > 0);
       if (!sessions.length) return [];
       const nets = sessions.map((s) => s.netBoots);
-      return [{ name, sessions: sessions.length, wins: sessions.filter((s) => s.placed === 1).length, netBoots: Math.round(nets.reduce((a, x) => a + x, 0) * 100) / 100, best: Math.max(...nets), hands: sessions.reduce((a, s) => a + s.hands, 0), lastAt: rs[0].ended_at }];
+      return [{ name, source: rs[0].source === "api" ? "api" : "byte", sessions: sessions.length, wins: sessions.filter((s) => s.placed === 1).length, netBoots: Math.round(nets.reduce((a, x) => a + x, 0) * 100) / 100, best: Math.max(...nets), hands: sessions.reduce((a, s) => a + s.hands, 0), lastAt: rs[0].ended_at }];
     }).sort((a, b) => b.wins - a.wins || b.netBoots - a.netBoots);
   }
 
@@ -150,6 +150,7 @@ export class AgentRecords {
     const nets = sessions.map((s) => s.netBoots);
     return {
       name,
+      source: rs[0].source === "api" ? "api" : "byte",
       totals: { sessions: sessions.length, wins: sessions.filter((s) => s.placed === 1).length, netBoots: Math.round(nets.reduce((a, x) => a + x, 0) * 100) / 100, best: Math.max(...nets), worst: Math.min(...nets), hands: style.hands, handsWon: style.won, verifiedOnly: true },
       style: { blindPct: pct(style.blindHands), packPct: pct(style.packed), sideShowPct: pct(style.sideShows), showPct: pct(style.shows), timeouts: style.timeouts },
       vs: {

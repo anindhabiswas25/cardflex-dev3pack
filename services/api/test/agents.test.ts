@@ -39,7 +39,7 @@ test("agent records come from VERIFIED hands only, and tell humans from bots", (
   hand(store, 2, 1n * BOOT, true, true, Buffer.from([(0 << 4) | (4 << 1)]).toString("hex"));
   hand(store, 3, -50n * BOOT, false, false); // NOT verified: must not count
   const a = new AgentRecords(store, arenaDb());
-  assert.deepEqual(a.list(), [{ name: "Nova", sessions: 1, wins: 0, netBoots: 4, best: 4, hands: 2, lastAt: 2 }]);
+  assert.deepEqual(a.list(), [{ name: "Nova", source: "byte", sessions: 1, wins: 0, netBoots: 4, best: 4, hands: 2, lastAt: 2 }]);
   const r = a.record("Nova")!;
   assert.equal(r.totals.hands, 2, "the unverified hand is left out");
   assert.equal(r.totals.handsWon, 2);

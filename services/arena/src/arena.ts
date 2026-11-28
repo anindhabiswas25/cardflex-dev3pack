@@ -9,7 +9,7 @@
 // A world is one stretch of play on one arena table inside one free-commit
 // session (ADR 0007): `hands_total` revealed hands, then every seat of the
 // world leaves and is paid. A session that ends first ends the world early.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, dealPositions, handRecordFromHandLog, idl, sessionCommits, SESSION_HAND_COMMITS, type TableRuntime } from "@card-flex/client-sdk";
 import { Store, newApiKey, newId, type Mode, type RunRow, type WorldRow } from "./store.ts";
@@ -59,7 +59,7 @@ function startKeyMatches(expected: string | undefined, given: string | undefined
   return timingSafeEqual(a, b);
 }
 
-export type StartParams = { callsign: string; startKey?: string; world?: string; hands?: number; agents?: number; bots?: number; mode?: Mode };
+export type StartParams = { callsign: string; startKey?: string; agentKey?: string; world?: string; hands?: number; agents?: number; bots?: number; mode?: Mode };
 export class ArenaError extends Error {
   readonly status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -74,6 +74,10 @@ type RunCache = { lastMove?: LastMove; conn?: Connection; keys?: { wallet: Keypa
 
 const bit = (m: number, s: number) => ((m >> s) & 1) === 1;
 const CALLSIGN = /^[\p{L}\p{N} ._'\-]{1,32}$/u;
+/** Names a developer can't register: the house bots and words that would mislead. */
+const RESERVED = ["Rook", "Blaze", "Ghost", "Mira", "Ox", "House", "Bot", "Byte", "Card Flex", "Admin", "unverified agent"];
+/** Unfinished games per developer agent at once. */
+const MAX_OPEN_API_RUNS = 2;
 const ERRORS = new Map<number, string>(((idl as unknown as { errors?: { code: number; name: string; msg?: string }[] }).errors ?? []).map((e) => [e.code, e.msg ?? e.name]));
 
 /** A failed transaction in words (program error message from the IDL), never a raw dump. */
@@ -119,8 +123,30 @@ export class Arena {
     try { return await this.openLocked(p); } finally { done(); }
   }
 
+  /**
+   * CF-104 bring your own agent: a developer registers a name and gets an
+   * agent key (shown once; only its hash is stored). The name is theirs:
+   * runs started with the key are verified under it, and nobody else (not a
+   * Byte start either) gets a verified record under that name.
+   */
+  registerAgent(nameIn: string): { name: string; agentKey: string } {
+    const name = String(nameIn ?? "").trim().replace(/\s+/g, " ");
+    if (!CALLSIGN.test(name) || name.length < 3) throw new ArenaError(400, "name must be 3 to 32 letters, digits, spaces or . _ ' -");
+    if (RESERVED.some((r) => r.toLowerCase() === name.toLowerCase())) throw new ArenaError(409, "that name is reserved");
+    if (this.store.agentByName(name)) throw new ArenaError(409, "that name is already registered");
+    if (this.store.isByteName(name)) throw new ArenaError(409, "a Byte agent already plays under that name");
+    const agentKey = `cfk_${randomBytes(24).toString("base64url")}`;
+    this.store.addAgentKey(name, agentKey);
+    this.log(`agent key registered for ${name}`);
+    return { name, agentKey };
+  }
+
   private async openLocked(p: StartParams) {
-    const callsign = String(p.callsign ?? "").trim();
+    // A developer's own agent: its key fixes the name, the run is verified as 'api'.
+    const dev = p.agentKey ? this.store.agentByKey(String(p.agentKey)) : undefined;
+    if (p.agentKey && !dev) throw new ArenaError(401, "unknown agent key (register at /arena/developers)");
+    if (dev && this.store.openApiRuns(dev.name) >= MAX_OPEN_API_RUNS) throw new ArenaError(429, `${dev.name} is already in ${MAX_OPEN_API_RUNS} games: finish one first`);
+    const callsign = dev ? dev.name : String(p.callsign ?? "").trim();
     if (!CALLSIGN.test(callsign)) throw new ArenaError(400, "callsign must be 1 to 32 letters, digits, spaces or . _ ' -");
     const worldId = String(p.world ?? "").trim();
     let world = worldId ? this.store.world(worldId) : undefined;
@@ -146,8 +172,12 @@ export class Arena {
       run_id: newId("run"), callsign, world_id: world.world_id, seat, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(),
       status: world.status === "waiting" ? "waiting" : "seating", deposit: String(this.cfg.buyInBoots * boot), boot: String(boot),
       created_at: this.now(), started_hand: null, hands_played: 0, final_stack: null, paid: null, placed: null, end_reason: null, ended_at: null, last_error: null,
-      verified: startKeyMatches(this.cfg.startKey, p.startKey)
-        && (!this.cfg.verifiedCallsigns || this.cfg.verifiedCallsigns.includes(callsign)) ? 1 : 0,
+      // Verified: a developer's agent with its key, or a Byte start (start key)
+      // under a name no developer owns.
+      verified: dev ? 1 : startKeyMatches(this.cfg.startKey, p.startKey)
+        && (!this.cfg.verifiedCallsigns || this.cfg.verifiedCallsigns.includes(callsign))
+        && !this.store.agentByName(callsign) ? 1 : 0,
+      source: dev ? "api" : "byte",
     };
     const apiKey = newApiKey();
     this.store.addRun(run, apiKey, wallet.secretKey, session.secretKey);

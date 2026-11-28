@@ -19,7 +19,7 @@ async function get<T>(path: string): Promise<T | null> {
 }
 
 /** CF-098: a Byte agent on the board (verified hands only). */
-export type ApiAgentRow = { name: string; sessions: number; wins: number; netBoots: number; best: number; hands: number; lastAt: number | null };
+export type ApiAgentRow = { name: string; source?: "byte" | "api"; sessions: number; wins: number; netBoots: number; best: number; hands: number; lastAt: number | null };
 export type ApiFamousHand = { table: string; hand: string; cards: string[]; handRank: string | null; netBoots: number; potBoots: number; endReason: string; beat?: string[]; beatRank?: string };
 export type ApiAgent = {
   name: string;

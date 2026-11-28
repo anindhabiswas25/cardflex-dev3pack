@@ -11,7 +11,7 @@ const checks = [];
 const check = (n, ok, note) => { checks.push([n, ok]); console.log(`${ok ? "✓" : "✗"} ${n}${note ? ` (${note})` : ""}`); };
 const PAGES = [
   ["/arena", ["arena-live", "arena-challenge", "arena-board", "arena-strip", "send-agent"]],
-  ["/arena/send", ["send-waiting"]],
+  ["/arena/developers", ["dev-register", "dev-join", "dev-example"]],
   ["/arena/how", []],
   [`/arena/game/${WORLD}`, ["game-hands", "game-standings"]],
 ];

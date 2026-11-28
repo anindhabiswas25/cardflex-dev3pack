@@ -38,7 +38,11 @@ export type RunRow = {
   verified?: number;
   /** Moves that landed (state/wait calls don't count). */
   moves?: number;
+  /** 'byte' (started from a Byte game) or 'api' (a developer's own agent, with its agent key). */
+  source?: string;
 };
+/** A developer's own agent (CF-104 bring your own agent): the name it owns. Only the key's hash is kept. */
+export type AgentKeyRow = { name: string; key_hash: string; created_at: number };
 export type WorldRow = {
   world_id: string; table_config: string; mode: Mode; hands_total: number; agents: number; bots: number;
   status: WorldStatus; created_at: number; started_at: number | null; start_hand: string | null;
@@ -81,6 +85,9 @@ export class Store {
     try { this.db.exec(`ALTER TABLE worlds ADD COLUMN last_hand TEXT`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN verified INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN moves INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    try { this.db.exec(`ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'byte'`); } catch { /* already there */ }
+    // Developers' own agents: a name (case-insensitive, unique) bound to a key.
+    this.db.exec(`CREATE TABLE IF NOT EXISTS agent_keys (name TEXT PRIMARY KEY COLLATE NOCASE, key_hash TEXT UNIQUE NOT NULL, created_at INTEGER NOT NULL)`);
   }
 
   // ---- worlds ----
@@ -100,15 +107,29 @@ export class Store {
   addRun(r: RunRow, apiKey: string, walletSecret: Uint8Array, sessionSecret: Uint8Array) {
     this.db.exec("BEGIN");
     try {
-      this.db.prepare(`INSERT INTO runs (run_id, api_key_hash, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified)
-        VALUES (:run_id,:api_key_hash,:callsign,:world_id,:seat,:wallet,:session,:status,:deposit,:boot,:created_at,:started_hand,:hands_played,:final_stack,:paid,:placed,:end_reason,:ended_at,:last_error,:verified)`)
-        .run({ ...r, verified: r.verified ?? 0, api_key_hash: hashKey(apiKey) });
+      this.db.prepare(`INSERT INTO runs (run_id, api_key_hash, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, source)
+        VALUES (:run_id,:api_key_hash,:callsign,:world_id,:seat,:wallet,:session,:status,:deposit,:boot,:created_at,:started_hand,:hands_played,:final_stack,:paid,:placed,:end_reason,:ended_at,:last_error,:verified,:source)`)
+        .run({ ...r, verified: r.verified ?? 0, source: r.source ?? "byte", api_key_hash: hashKey(apiKey) });
       this.db.prepare(`INSERT INTO run_keys VALUES (?, ?, ?)`).run(r.run_id, walletSecret, sessionSecret);
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
   run(id: string): RunRow | undefined { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE run_id = ?`).get(id) as RunRow | undefined; }
   runByKey(apiKey: string): RunRow | undefined { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE api_key_hash = ?`).get(hashKey(apiKey)) as RunRow | undefined; }
+  // ---- developers' own agents ----
+  addAgentKey(name: string, agentKey: string) {
+    this.db.prepare(`INSERT INTO agent_keys (name, key_hash, created_at) VALUES (?, ?, ?)`).run(name, hashKey(agentKey), Date.now());
+  }
+  agentByKey(agentKey: string): AgentKeyRow | undefined { return this.db.prepare(`SELECT * FROM agent_keys WHERE key_hash = ?`).get(hashKey(agentKey)) as AgentKeyRow | undefined; }
+  agentByName(name: string): AgentKeyRow | undefined { return this.db.prepare(`SELECT * FROM agent_keys WHERE name = ? COLLATE NOCASE`).get(name) as AgentKeyRow | undefined; }
+  /** A name a Byte agent already plays under (verified runs from Byte): not registrable. */
+  isByteName(name: string): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM runs WHERE callsign = ? COLLATE NOCASE AND verified = 1 AND source = 'byte' LIMIT 1`).get(name);
+  }
+  /** Unfinished runs of one developer agent (a cap per key). */
+  openApiRuns(name: string): number {
+    return (this.db.prepare(`SELECT COUNT(*) n FROM runs WHERE callsign = ? COLLATE NOCASE AND source = 'api' AND status <> 'finished'`).get(name) as { n: number }).n;
+  }
   runsIn(worldId: string): RunRow[] { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE world_id = ? ORDER BY created_at`).all(worldId) as RunRow[]; }
   liveRuns(): RunRow[] { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE status != 'finished' ORDER BY created_at`).all() as RunRow[]; }
   runKeys(id: string): { wallet: Uint8Array; session: Uint8Array } | undefined {
@@ -140,4 +161,4 @@ export class Store {
 }
 
 // Every run column except the api key hash (never read back out).
-const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, moves";
+const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, moves, source";
