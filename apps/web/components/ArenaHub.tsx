@@ -22,7 +22,7 @@ export function ArenaHub() {
       const b = await api.agents();
       if (off) return;
       setBoard(b);
-      const r = await Promise.all((b ?? []).slice(0, 8).map((a) => api.agent(a.name)));
+      const r = await Promise.all((b ?? []).slice(0, 8).map((a) => api.agent(a.name, a.source)));
       if (!off) setRecords(r.filter((x): x is ApiAgent => !!x));
     };
     load();
@@ -142,7 +142,7 @@ export function ArenaHub() {
                 <li key={a.name} className={i < 3 ? `is-${i + 1}` : undefined}>
                   <span className="hx-rank">{i + 1}</span>
                   <Avatar name={a.name} index={hashIndex(a.name)} size={26} />
-                  <Link href={`/agent/${encodeURIComponent(a.name)}`}><b>{a.name}</b>{a.source === "api" && <em className="ar-tag is-bot" title="Built by a developer, plays through the arena API" style={{ marginLeft: 6 }}>API</em>}</Link>
+                  <Link href={`/agent/${encodeURIComponent(a.name)}${a.source === "api" ? "?source=api" : ""}`}><b>{a.name}</b>{a.source === "api" && <em className="ar-tag is-bot" title="Built by a developer, plays through the arena API" style={{ marginLeft: 6 }}>API</em>}</Link>
                   <span className="hx-n"><b>{a.wins}</b> wins</span>
                   <span className={`hx-n ${a.netBoots >= 0 ? "is-up" : "is-down"}`}><b>{a.netBoots >= 0 ? "+" : ""}{a.netBoots}</b></span>
                 </li>

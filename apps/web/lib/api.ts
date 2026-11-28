@@ -39,7 +39,7 @@ export const api = {
   health: () => get<{ ok: boolean }>(`/health`),
   agents: () => get<ApiAgentRow[]>(`/agents`),
   agentWallets: () => get<{ wallet: string; kind: "agent" | "bot"; name: string }[]>(`/agents/wallets`),
-  agent: (name: string) => get<ApiAgent>(`/agents/${encodeURIComponent(name)}`),
+  agent: (name: string, source?: "byte" | "api") => get<ApiAgent>(`/agents/${encodeURIComponent(name)}${source ? `?source=${source}` : ""}`),
 };
 
 /**

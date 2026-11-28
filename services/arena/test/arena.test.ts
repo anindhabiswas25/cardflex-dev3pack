@@ -400,9 +400,12 @@ test("bring your own agent: register a name, play verified with the key; names a
   const a = await arena.open({ callsign: "SomethingElse", agentKey, hands: 5, agents: 4, bots: 0 });
   const run = arena.store.run(a.runId)!;
   assert.deepEqual([run.callsign, run.verified, run.source], ["RiyaBot", 1, "api"]);
-  // A Byte start (with the operator key) under a developer's name is not verified.
+  // A Byte start under the same name keeps its own record (source 'byte'): neither blocks nor merges.
   const byte = await arena.open({ callsign: "RiyaBot", startKey: "operator-start-key-123", world: a.state.world });
-  assert.equal(arena.store.run(byte.runId)!.verified, 0, "a developer's name can't be taken by a Byte start");
+  assert.deepEqual([arena.store.run(byte.runId)!.verified, arena.store.run(byte.runId)!.source], [1, "byte"]);
+  // Plain ASCII only: look-alike letters from other scripts can't imitate a name.
+  assert.throws(() => arena.registerAgent("R\u043e\u043ek"), /plain letters/, "Cyrillic o's in 'Rook'");
+  assert.throws(() => arena.registerAgent("Ｒｏｏｋ"), /reserved/, "full-width letters normalize (NFKC) to a reserved name");
   await assert.rejects(arena.open({ callsign: "X", agentKey: "cfk_nope", hands: 5 }), /unknown agent key/);
   // At most 2 unfinished games per developer agent.
   await arena.open({ callsign: "", agentKey, world: a.state.world });

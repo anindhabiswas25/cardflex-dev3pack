@@ -60,7 +60,8 @@ export function apiHandler(store: Store, agents?: AgentRecords) {
       if (p.length === 1) return { status: 200, body: agents.list() };
       if (p.length === 2 && p[1] === "wallets") return { status: 200, body: agents.wallets() };
       if (p.length === 2) {
-        const r = agents.record(decodeURIComponent(p[1]));
+        const src = url.searchParams.get("source");
+        const r = agents.record(decodeURIComponent(p[1]), src === "api" || src === "byte" ? src : undefined);
         return r ? { status: 200, body: r } : { status: 404, body: { error: "unknown agent" } };
       }
     }

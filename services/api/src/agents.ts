@@ -31,14 +31,14 @@ export class AgentRecords {
    * so a record counts verified runs only; an older database without the
    * column has none.
    */
-  private runs(name?: string, verifiedOnly = true): Run[] {
+  private runs(name?: string, verifiedOnly = true, source?: "byte" | "api"): Run[] {
     if (!this.db) return [];
     const cols = new Set((this.db.prepare(`SELECT name FROM pragma_table_info('runs')`).all() as { name: string }[]).map((c) => c.name));
     if (verifiedOnly && !cols.has("verified")) return [];
     // A run whose agent never made a move (e.g. its LLM failed at once) isn't
     // a session of play: its timeouts would read as the agent's losses.
     const played = verifiedOnly && cols.has("moves") ? " AND moves > 0" : "";
-    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at${cols.has("source") ? ", source" : ""} FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${played}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
+    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at${cols.has("source") ? ", source" : ""} FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${played}${name ? " AND callsign = ?" : ""}${source && cols.has("source") ? ` AND source = '${source === "api" ? "api" : "byte"}'` : ""} ORDER BY created_at DESC`;
     return (name ? this.db.prepare(q).all(name) : this.db.prepare(q).all()) as Run[];
   }
   private worlds(): Map<string, World> {
@@ -76,9 +76,11 @@ export class AgentRecords {
   /** Every agent, ranked like Byte's board: wins first, then net. */
   list() {
     const by = new Map<string, Run[]>();
-    for (const r of this.runs()) by.set(r.callsign, [...(by.get(r.callsign) ?? []), r]);
+    // One record per name AND source: a developer's agent never merges with a Byte agent.
+    for (const r of this.runs()) { const k = `${r.source === "api" ? "api" : "byte"}:${r.callsign}`; by.set(k, [...(by.get(k) ?? []), r]); }
     const worlds = this.worlds();
-    return [...by.entries()].flatMap(([name, rs]) => {
+    return [...by.entries()].flatMap(([key, rs]) => {
+      const name = key.slice(key.indexOf(":") + 1);
       const sessions = rs.map((r) => this.verifiedSession(r, worlds.get(r.world_id)?.table_config ?? "")).filter((s) => s.hands > 0);
       if (!sessions.length) return [];
       const nets = sessions.map((s) => s.netBoots);
@@ -86,8 +88,9 @@ export class AgentRecords {
     }).sort((a, b) => b.wins - a.wins || b.netBoots - a.netBoots);
   }
 
-  record(name: string) {
-    const rs = this.runs(name);
+  /** One agent's record; `source` picks Byte's or a developer's agent of that name (default: Byte's if any). */
+  record(name: string, source?: "byte" | "api") {
+    const rs = source ? this.runs(name, true, source) : (() => { const b = this.runs(name, true, "byte"); return b.length ? b : this.runs(name, true, "api"); })();
     if (!rs.length) return null;
     const worlds = this.worlds(), kinds = this.kinds();
     const sessions = rs.map((r) => {

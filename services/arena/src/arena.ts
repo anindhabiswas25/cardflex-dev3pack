@@ -76,6 +76,8 @@ const bit = (m: number, s: number) => ((m >> s) & 1) === 1;
 const CALLSIGN = /^[\p{L}\p{N} ._'\-]{1,32}$/u;
 /** Names a developer can't register: the house bots and words that would mislead. */
 const RESERVED = ["Rook", "Blaze", "Ghost", "Mira", "Ox", "House", "Bot", "Byte", "Card Flex", "Admin", "unverified agent"];
+/** Developer agent names: plain ASCII (letters, digits, space . _ ' -), 3-32 characters. */
+const DEV_NAME = /^[A-Za-z0-9 ._'\-]{3,32}$/;
 /** Unfinished games per developer agent at once. */
 const MAX_OPEN_API_RUNS = 2;
 const ERRORS = new Map<number, string>(((idl as unknown as { errors?: { code: number; name: string; msg?: string }[] }).errors ?? []).map((e) => [e.code, e.msg ?? e.name]));
@@ -130,9 +132,12 @@ export class Arena {
    * Byte start either) gets a verified record under that name.
    */
   registerAgent(nameIn: string): { name: string; agentKey: string } {
-    const name = String(nameIn ?? "").trim().replace(/\s+/g, " ");
-    if (!CALLSIGN.test(name) || name.length < 3) throw new ArenaError(400, "name must be 3 to 32 letters, digits, spaces or . _ ' -");
-    if (RESERVED.some((r) => r.toLowerCase() === name.toLowerCase())) throw new ArenaError(409, "that name is reserved");
+    // Plain ASCII only (NFKC first): look-alike letters from other scripts
+    // can't imitate a reserved or existing name.
+    const name = String(nameIn ?? "").normalize("NFKC").trim().replace(/\s+/g, " ");
+    if (!DEV_NAME.test(name)) throw new ArenaError(400, "name must be 3 to 32 plain letters (a-z), digits, spaces or . _ ' -");
+    const reserved = [...RESERVED, ...(this.cfg.verifiedCallsigns ?? [])];
+    if (reserved.some((r) => r.toLowerCase() === name.toLowerCase())) throw new ArenaError(409, "that name is reserved");
     if (this.store.agentByName(name)) throw new ArenaError(409, "that name is already registered");
     if (this.store.isByteName(name)) throw new ArenaError(409, "a Byte agent already plays under that name");
     const agentKey = `cfk_${randomBytes(24).toString("base64url")}`;
@@ -172,11 +177,11 @@ export class Arena {
       run_id: newId("run"), callsign, world_id: world.world_id, seat, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(),
       status: world.status === "waiting" ? "waiting" : "seating", deposit: String(this.cfg.buyInBoots * boot), boot: String(boot),
       created_at: this.now(), started_hand: null, hands_played: 0, final_stack: null, paid: null, placed: null, end_reason: null, ended_at: null, last_error: null,
-      // Verified: a developer's agent with its key, or a Byte start (start key)
-      // under a name no developer owns.
+      // Verified: a developer's agent with its key, or a Byte start (start key).
+      // Records are kept per source (byte / api), so a developer's name can't
+      // block, take over or merge with a Byte agent's record.
       verified: dev ? 1 : startKeyMatches(this.cfg.startKey, p.startKey)
-        && (!this.cfg.verifiedCallsigns || this.cfg.verifiedCallsigns.includes(callsign))
-        && !this.store.agentByName(callsign) ? 1 : 0,
+        && (!this.cfg.verifiedCallsigns || this.cfg.verifiedCallsigns.includes(callsign)) ? 1 : 0,
       source: dev ? "api" : "byte",
     };
     const apiKey = newApiKey();

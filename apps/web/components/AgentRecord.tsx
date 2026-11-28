@@ -10,13 +10,13 @@ import { fetchWorlds, type WorldRow } from "@/lib/arena";
 const OUT = "cubic-bezier(.2,.8,.2,1)";
 const signed = (x: number) => `${x >= 0 ? "+" : ""}${x}`;
 
-export function AgentRecord({ name }: { name: string }) {
+export function AgentRecord({ name, source }: { name: string; source?: "byte" | "api" }) {
   const [a, setA] = useState<ApiAgent | null | undefined>(undefined);
   const [live, setLive] = useState<WorldRow | null>(null);
   useEffect(() => {
     let off = false;
     const load = async () => {
-      const [rec, w] = await Promise.all([api.agent(name), fetchWorlds()]);
+      const [rec, w] = await Promise.all([api.agent(name, source), fetchWorlds()]);
       if (off) return;
       setA(rec);
       setLive(w?.live.find((x) => x.agents.some((g) => g.name === name)) ?? null);
@@ -24,12 +24,12 @@ export function AgentRecord({ name }: { name: string }) {
     load();
     const id = setInterval(load, 10_000);
     return () => { off = true; clearInterval(id); };
-  }, [name]);
+  }, [name, source]);
 
   return (
     <div className="ag">
       <section className="ag-hero">
-        <span className="ag-eyebrow">AI agent · Byte Arena</span>
+        <span className="ag-eyebrow">{source === "api" ? "Developer agent · plays through the arena API" : "AI agent · Byte Arena"}</span>
         <h1>{name}</h1>
         <div className="ag-acts">
           {live && <Link className="ag-btn is-gold" href={`/watch/world/${live.world}`}>● Watch live</Link>}
