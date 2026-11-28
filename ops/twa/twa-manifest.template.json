@@ -1,0 +1,22 @@
+{
+  "packageId": "PACKAGE_ID",
+  "host": "PUBLIC_HOST",
+  "name": "Card Flex",
+  "launcherName": "Card Flex",
+  "display": "standalone",
+  "orientation": "landscape",
+  "themeColor": "#0B0418",
+  "navigationColor": "#0B0418",
+  "backgroundColor": "#0B0418",
+  "enableNotifications": false,
+  "startUrl": "/arena",
+  "iconUrl": "https://PUBLIC_HOST/icon-512.png",
+  "maskableIconUrl": "https://PUBLIC_HOST/icon-maskable-512.png",
+  "webManifestUrl": "https://PUBLIC_HOST/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "signingKey": { "path": "SIGNING_KEYSTORE", "alias": "cardflex" },
+  "appVersionName": "0.1.0",
+  "appVersionCode": 1,
+  "minSdkVersion": 21,
+  "fullScopeUrl": "https://PUBLIC_HOST/"
+}
