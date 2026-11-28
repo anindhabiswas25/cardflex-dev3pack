@@ -3,6 +3,7 @@
 // buttons, no login, nothing to click but the verify link. Driven ONLY by the
 // gateway's public feed: table fields, and cards only from revealed, verified
 // hands, so nobody watching the stream sees a card before the hand is over.
+import { useRef } from "react";
 import { Avatar } from "./Avatar";
 import { BOARD_CSS } from "./BoardTable";
 import { boardFor, cardArtByName, useFeed, type Feed, type FeedPlayer } from "@/lib/arena";
@@ -14,6 +15,13 @@ const SPOTS = [
 ];
 const LAYOUT: Record<number, number[]> = { 1: [0], 2: [0, 4], 3: [0, 3, 4], 4: [0, 2, 4, 5], 5: [0, 2, 3, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 const KIND: Record<FeedPlayer["kind"], string> = { agent: "AI", bot: "BOT", human: "HUMAN" };
+// The player table's own animations (BoardTable.tsx), same geometry: bets on the
+// felt toward each spot, the deck cards fly from, the pot chips fly from.
+const BETS = [{ x: 78, y: 56 }, { x: 34, y: 62 }, { x: 14, y: 60 }, { x: 24, y: 46 }, { x: 76, y: 46 }, { x: 86, y: 60 }, { x: 66, y: 62 }];
+const DECK = { x: 50, y: 44 };
+const POT = { x: 50, y: 53 };
+const from = (spot: { x: number; y: number }, to: { x: number; y: number }) =>
+  ({ "--from-x": `calc(var(--sw) * ${((to.x - spot.x) / 100).toFixed(3)})`, "--from-y": `calc(var(--sw) * ${(((to.y - spot.y) * 0.735) / 100).toFixed(3)})` }) as React.CSSProperties;
 
 export function WatchTable({ world, focus }: { world: string | null; focus?: string | null }) {
   const feed = useFeed(world);
@@ -54,11 +62,13 @@ function Center({ children }: { children: React.ReactNode }) {
 }
 
 function Strip({ feed, focus }: { feed: Feed; focus: string | null }) {
+  const top = useRef(0);
+  top.current = Math.max(top.current, feed.hand);
   return (
     <div className="tb-strip cfw-strip">
       <span className="tb-pill cfw-live">● LIVE</span>
-      <span className="tb-pill tb-name">{feed.mode === "human" ? "Card Flex · Human vs Byte" : "Card Flex Arena"}</span>
-      {feed.worldStatus !== "waiting" && <span className="tb-pill">Hand {Math.min(Math.max(feed.hand, 1), feed.handsTotal)} / {feed.handsTotal}</span>}
+      <span className="tb-pill tb-name">Card Flex Arena</span>
+      {feed.worldStatus !== "waiting" && <span className="tb-pill">Hand {Math.min(Math.max(top.current, 1), feed.handsTotal)} / {feed.handsTotal}</span>}
       {focus && <span className="tb-pill is-ok">Watching {focus}</span>}
       <span className="tb-pill" title="Cards are dealt inside MagicBlock's private rollup (Intel TDX); every hand is verifiable on Solana after it ends">🛡 Private cards · verifiable hands</span>
     </div>
@@ -69,11 +79,19 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
   const players = feed.players;
   const n = Math.max(1, players.length);
   const anchor = Math.max(0, players.findIndex((p) => p.name === focus));
-  const spotOf = (i: number) => SPOTS[LAYOUT[n]?.[(i - anchor + n) % n] ?? 0];
+  const spotIndex = (i: number) => LAYOUT[n]?.[(i - anchor + n) % n] ?? 0;
+  const spotOf = (i: number) => SPOTS[spotIndex(i)];
   // Faces only once a hand is over and revealed (the feed has no other cards).
   const over = feed.phase === "between_hands" || feed.phase === "hand_over" || feed.phase === "shuffling";
   const shown = over && feed.lastHand ? new Map(feed.lastHand.shown.map((s) => [s.name, s])) : new Map();
   const progress = feed.secondsLeft !== null && feed.turnSecs ? Math.max(0, Math.min(1, feed.secondsLeft / feed.turnSecs)) : 0;
+  const winners = over && feed.lastHand ? feed.lastHand.winners : [];
+  const share = winners.length && feed.lastHand ? Math.floor((feed.lastHand.potBoots / winners.length) * 100) / 100 : 0;
+  // Hand number that never goes back (it dips while a finished hand is counted): new cards deal once per hand.
+  const handRef = useRef(0);
+  handRef.current = Math.max(handRef.current, feed.hand);
+  const dealt = players.filter((p) => p.inHand);
+  const dealDelay = (name: string, k: number) => 200 + (k * Math.max(1, dealt.length) + Math.max(0, dealt.findIndex((p) => p.name === name))) * 110;
   return (
     <section className="tb-scene cfw-scene" aria-label="Table">
       <span className="tb-spot" />
@@ -92,11 +110,19 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
         )}
         {feed.sideShow && <span className="tb-phase cfw-ss">Side Show: {feed.sideShow.from} → {feed.sideShow.to}</span>}
       </div>
+      {/* bets on the felt */}
+      {!over && players.map((p, i) => (p.betBoots ?? 0) > 0 && !p.packed ? (
+        <div key={`bet-${p.seat}`} className="tb-bet" style={{ left: `${BETS[spotIndex(i)].x}%`, top: `${BETS[spotIndex(i)].y}%` }}>
+          <img src={`/boards/${board}-stack.webp`} alt="" />
+          <span>{p.betBoots}</span>
+        </div>
+      ) : null)}
       {players.map((p, i) => {
         const spot = spotOf(i);
         const face = shown.get(p.name);
         const focused = p.name === focus;
         const status = p.packed ? "packed" : p.inHand ? (p.blind ? "blind" : "seen") : "";
+        const won = winners.includes(p.name);
         return (
           <div key={`${p.seat}-${p.name}`} className={`tb-seat ${spot.x > 50 ? "is-right" : ""} ${focused ? "cfw-focus" : ""}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }} data-testid={`watch-seat-${p.seat}`}>
             <span className="tb-name">
@@ -104,27 +130,44 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
               {p.leaving ? " · leaving" : ""}
             </span>
             <div className="tb-seat-row">
-              <div className={`tb-ring ${p.toAct ? "is-turn" : ""} ${p.packed ? "is-packed" : ""}`} style={{ "--t": p.toAct ? progress : 0 } as React.CSSProperties}>
-                <Avatar name={p.name} index={hashIndex(p.name)} size={58} />
+              <div className={`tb-ring ${p.toAct ? "is-turn" : ""} ${p.packed ? "is-packed" : ""} ${won ? "is-winner" : ""}`} style={{ "--t": p.toAct ? progress : 0 } as React.CSSProperties}>
+                {won && <span className="tb-win-tag">Winner</span>}
+                <Avatar name={p.name} index={hashIndex(p.name)} size={58} set="arena" />
                 <span className="tb-no">{p.rank}</span>
                 {status && <span className={`cfw-badge is-${status}`}>{status}</span>}
               </div>
               {(face || p.inHand) && (
                 <div className={`tb-hand ${p.packed ? "is-packed" : ""}`}>
                   {[0, 1, 2].map((k) => (
-                    <img key={k} src={face ? cardArtByName(face.cards[k]) : `/cards/back-${board}.webp`} alt={face ? face.cards[k] : "hidden card"} style={{ "--k": k - 1 } as React.CSSProperties} />
+                    <img key={`${handRef.current}-${k}`} className="tb-deal" src={face ? cardArtByName(face.cards[k]) : `/cards/back-${board}.webp`} alt={face ? face.cards[k] : "hidden card"} style={{ "--k": k - 1, animationDelay: `${dealDelay(p.name, k)}ms`, ...from(spot, DECK) } as React.CSSProperties} />
                   ))}
                 </div>
               )}
             </div>
             <span className="tb-stack">{p.stackBoots} boots</span>
+            {won && share > 0 && <span className="tb-won" key={`won-${feed.lastHand?.hand}`}>+{share} boots</span>}
             {face && <span className="tb-cat">{face.handRank}</span>}
             {p.toAct && feed.secondsLeft !== null && <span className="cfw-clock">{feed.secondsLeft}s</span>}
           </div>
         );
       })}
+      {/* the pot's chips fly to the winner(s) */}
+      {feed.lastHand &&
+        winners.map((name) => {
+          const i = players.findIndex((p) => p.name === name);
+          if (i < 0) return null;
+          const to = spotOf(i);
+          return [0, 1, 2, 3, 4, 5, 6].map((k) => (
+            <img key={`fly-${feed.lastHand!.hand}-${name}-${k}`} className="tb-fly" src={`/boards/${board}-stack.webp`} alt="" style={{ left: `${to.x}%`, top: `${to.y}%`, animationDelay: `${300 + k * 70}ms`, ...from(to, POT) } as React.CSSProperties} />
+          ));
+        })}
       {over && feed.lastHand && (
-        <div className="tb-result cfw-result" data-testid="watch-result">
+        <div className="tb-result cfw-result" data-testid="watch-result" key={`res-${feed.lastHand.hand}`}>
+          <span className="tb-burst" aria-hidden>
+            {Array.from({ length: 16 }, (_, i) => (
+              <i key={i} style={{ "--a": `${i * 22.5}deg`, animationDelay: `${(i % 4) * 40}ms` } as React.CSSProperties} />
+            ))}
+          </span>
           <b>{feed.lastHand.winners.join(" & ")} won {feed.lastHand.potBoots} boots</b>
           <span>
             {feed.lastHand.endReason}
@@ -185,6 +228,8 @@ const WATCH_CSS = `
 .cfw-clock{font-size:12px;font-weight:700;color:#ffd76a}
 .cfw-ss{margin-top:6px;border-color:rgba(255,214,102,.6) !important}
 .cfw-result{z-index:6}
+.cfw .tb-seat{width:max-content}
+.cfw .tb-hand,.cfw .tb-hand img{flex-shrink:0}
 .cfw-ticker{position:absolute;right:16px;bottom:16px;z-index:5;display:grid;gap:4px;max-width:min(320px,40vw);font-size:12.5px}
 .cfw-ticker span{padding:4px 10px;border-radius:10px;background:rgba(10,4,24,.6);border:1px solid rgba(255,255,255,.08)}
 .cfw-ticker span:last-child{border-color:rgba(var(--glow),.6)}

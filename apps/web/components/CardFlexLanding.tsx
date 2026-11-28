@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GH_ICON, MenuButton, MenuPanel, REPO, WalletMenu, X_ICON } from "./SiteNav";
+import { GH_ICON, MenuButton, MenuPanel, REPO, WalletMenu, X_ICON, X_URL } from "./SiteNav";
 import { toView, viewH, viewW } from "@/lib/viewport";
 
 const W = 1280;
@@ -518,6 +518,7 @@ export function CardFlexLanding() {
         <div className={`hc-right hc-chrome hc-topbar ${railOn >= 1 && railOn <= 3 ? "hc-ink" : ""}`}>
           <nav className="hc-links">
             <Link href="/tables">Tables</Link>
+            <Link href="/arena">Arena</Link>
             <Link href="/rules">Rules</Link>
             <Link href="/verify">Verify</Link>
           </nav>
@@ -671,11 +672,10 @@ function Chip({ src, x, y, w, delay, rot = 0 }: { src: string; x: number; y: num
 }
 
 const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
-  { title: "Play", links: [{ label: "Tables", href: "/tables" }, { label: "Dashboard", href: "/dashboard" }, { label: "Verify a hand", href: "/verify" }] },
+  { title: "Play", links: [{ label: "Tables", href: "/tables" }, { label: "Byte Arena", href: "/arena" }, { label: "Dashboard", href: "/dashboard" }, { label: "Verify a hand", href: "/verify" }] },
   { title: "Learn", links: [{ label: "Game rules", href: "/rules" }, { label: "How fairness works", href: "/rules#fair" }] },
-  { title: "Project", links: [{ label: "GitHub", href: REPO, ext: true }, { label: "Apache-2.0 licence", href: `${REPO}/blob/main/LICENSE`, ext: true }] },
-  // Terms and Privacy pages don't exist yet: placeholders.
-  { title: "Legal", links: [{ label: "Terms", href: "#" }, { label: "Privacy", href: "#" }, { label: "Play responsibly · 18+", href: "/rules" }] },
+  { title: "Project", links: [{ label: "GitHub", href: REPO, ext: true }, { label: "X @cardflexfun", href: X_URL, ext: true }, { label: "Apache-2.0 licence", href: `${REPO}/blob/main/LICENSE`, ext: true }] },
+  { title: "Legal", links: [{ label: "Terms", href: "/terms" }, { label: "Privacy", href: "/privacy" }, { label: "Play responsibly · 18+", href: "/rules" }] },
 ];
 
 function Rail({ active, ink, top, onGo }: { active: number; ink: boolean; top: number; onGo: (i: number) => void }) {
@@ -760,7 +760,7 @@ function Footer({
           {open ? "Close" : "More about Card Flex"} <b>{open ? "↓" : "↑"}</b>
         </span>
         <span className="hc-peek-icons">
-          <a href="#" aria-label="X" tabIndex={mode === "peek" ? 0 : -1}>
+          <a href={X_URL} target="_blank" rel="noreferrer" aria-label="X" tabIndex={mode === "peek" ? 0 : -1}>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
               <path fill="currentColor" d={X_ICON} />
             </svg>
@@ -780,7 +780,7 @@ function Footer({
           <p>Three-card play on Solana with private cards and a shuffle anyone can check after every hand.</p>
           <div className="hc-social">
             {/* X account doesn't exist yet: placeholder link */}
-            <a href="#" aria-label="X" tabIndex={tab}>
+            <a href={X_URL} target="_blank" rel="noreferrer" aria-label="X" tabIndex={tab}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
                 <path fill="currentColor" d={X_ICON} />
               </svg>
@@ -881,7 +881,7 @@ const CSS = `
 .hc-logo.is-tinted .hc-logo-gold{opacity:0}
 .hc-logo.is-tinted .hc-logo-ink{opacity:1}
 .hc-chrome{z-index:6}
-.hc-links{position:absolute;top:162px;left:640px;height:46px;display:flex;align-items:center}
+.hc-links{position:absolute;top:162px;left:556px;height:46px;display:flex;align-items:center}
 .hc-links a{font-size:14px;font-weight:500;color:#fff;width:84px;text-align:center;transition:opacity .2s,color .4s}
 .hc-links a:hover{opacity:.7}
 .hc-ink .hc-links a{color:#140f11}

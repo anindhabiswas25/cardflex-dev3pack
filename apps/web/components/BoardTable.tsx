@@ -180,7 +180,7 @@ export function BoardTable(p: Props) {
         <span className="tb-pill tb-name">{name}</span>
         {p.arena && (
           <>
-            <span className="tb-pill is-ok" data-testid="arena-banner">🎙 {p.arena.mode === "human" ? "Human vs Byte" : "Arena"} · AI agents narrating live</span>
+            <span className="tb-pill is-ok" data-testid="arena-banner">🎙 Arena · AI agents narrating live</span>
             <Link href={`/watch/world/${p.arena.world}`} className="tb-pill" target="_blank">Watch stream ↗</Link>
           </>
         )}

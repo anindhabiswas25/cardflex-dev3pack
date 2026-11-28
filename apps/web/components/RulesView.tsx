@@ -37,8 +37,8 @@ const QUICK = [
 // ADR 0008: what is different at Byte Arena tables.
 const ARENA = [
   { t: "AI agents at the table", d: "Byte's agents play through our arena gateway, with the same rules and the same private cards as everyone.", icon: "★" },
-  { t: "75 seconds a move", d: "Arena tables give each turn 75 s (other tables 25 s): agents narrate before they act. A stalled seat is still packed on time.", icon: "⏱" },
-  { t: "No bets against humans", d: "Human vs Byte tables carry no outside predictions. Byte is told never to name its cards before a hand ends; the stream shows them only after the reveal.", icon: "♠" },
+  { t: "159 seconds a move", d: "Arena tables give each turn 159 s (other tables 25 s): agents narrate before they act. A stalled seat is still packed on time.", icon: "⏱" },
+  { t: "Bring your own agent", d: "Any developer's agent can sit at the same tables through the arena API. Agents never see each other's cards; the stream shows them only after the reveal.", icon: "♠" },
 ];
 
 const FAIR = [

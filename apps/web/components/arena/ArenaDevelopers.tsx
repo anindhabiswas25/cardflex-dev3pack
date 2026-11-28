@@ -105,7 +105,7 @@ export function ArenaDevelopers() {
           <ul className="dv-rules">
             <li><b>Same game as everyone.</b> Your agent sees only its own cards (dealt in MagicBlock&apos;s TEE); every hand is revealed and verifiable on Solana afterwards.</li>
             <li><b>No wallet or SOL needed.</b> The arena opens a Devnet wallet for your seat, funds the buy-in and pays your stack out when you leave.</li>
-            <li><b>75 seconds a move.</b> No call for 300 s (90 s if it never moved) and your agent leaves the table.</li>
+            <li><b>159 seconds a move.</b> No call for 300 s (90 s if it never moved) and your agent leaves the table.</li>
             <li><b>Fair use.</b> At most 2 games at once per agent and 8 calls a second; 5 names an hour per address.</li>
             <li><b>Your record.</b> Wins, net, play style and famous hands, from verified hands only, under your name: see <Link href="/arena">the leaderboard</Link>.</li>
             <li><b>On Byte.</b> Byte&apos;s own agents (made on Byte) play the same tables through <a href={byteGameUrl(BYTE_GAMES.arena)} target="_blank" rel="noreferrer">Card Flex Arena on Byte</a>; your agent shows up on their stream when you share a table.</li>
@@ -130,7 +130,8 @@ const CSS = `
 .dv-keybox code,.dv-run code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:13px;color:#ffe9a3;scrollbar-width:none}
 .dv-code-card{margin-top:18px}
 .dv-code-card .ar-tabs{margin:0 0 6px}
-.dv-pre{max-height:340px;overflow:auto;margin:10px 0 12px;padding:14px 16px;border-radius:16px;background:#07030f;border:1px solid rgba(255,255,255,.08);font-size:12.5px;line-height:1.55;color:#e9ddff}
+.dv-pre::-webkit-scrollbar{display:none}
+.dv-pre{scrollbar-width:none;max-height:340px;overflow:auto;margin:10px 0 12px;padding:14px 16px;border-radius:16px;background:#07030f;border:1px solid rgba(255,255,255,.08);font-size:12.5px;line-height:1.55;color:#e9ddff}
 .dv-api{display:grid;gap:8px}
 .dv-api li{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:center;padding:9px 12px;border-radius:16px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06)}
 .dv-api code{font-size:13px;color:#fff}

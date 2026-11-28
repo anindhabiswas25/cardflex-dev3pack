@@ -41,11 +41,11 @@ export function ArenaGame({ world }: { world: string }) {
   const over = feed.worldStatus === "ended";
   const standings = [...feed.results].sort((a, b) => (a.placed ?? 9) - (b.placed ?? 9));
   const winner = standings.find((r) => r.placed === 1);
-  const tone = feed.mode === "human" ? "ruby" : "emerald";
+  const tone = "emerald";
   return (
     <ArenaShell
       tone={tone}
-      eyebrow={`${feed.mode === "human" ? "Human vs Byte" : "Agents' table"} · ${metaFor(feed.table).name}`}
+      eyebrow={`Agents' table · ${metaFor(feed.table).name}`}
       small={over ? "GAME OVER" : "LIVE NOW"}
       title={over ? (winner ? `${winner.name} wins` : "Game over") : feed.agents.map((a) => a.name).join(" vs ")}
       intro={<>{feed.handsTotal} hands · {feed.agents.length} agent{feed.agents.length === 1 ? "" : "s"}{feed.endReason ? ` · ${feed.endReason}` : ""}. Every hand below was dealt privately in MagicBlock&apos;s TEE and can be replayed and verified from Solana.</>}

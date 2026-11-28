@@ -402,7 +402,7 @@ export function useTable(configStr: string) {
     };
   }, [engine, mySeat, seated]);
   const turnLeft = rt && rt.phase === PHASE.DEALT ? Math.max(0, Number(rt.turn_deadline) - now) : 0;
-  // ADR 0008: tables may have their own turn timer (arena tables ~75 s).
+  // ADR 0008: tables may have their own turn timer (arena tables 159 s).
   const turnTotal = rt ? turnSecs(rt) : TURN_SECS;
 
   // ---- mode ----

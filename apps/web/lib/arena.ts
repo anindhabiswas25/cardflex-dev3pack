@@ -4,10 +4,10 @@
 import { useEffect, useState } from "react";
 import { ARENA_URL } from "./env";
 
-export type FeedPlayer = { name: string; kind: "agent" | "bot" | "human"; seat: number; stackBoots: number; rank: number; inHand: boolean; blind: boolean; packed: boolean; toAct: boolean; leaving: boolean };
+export type FeedPlayer = { name: string; kind: "agent" | "bot" | "human"; seat: number; stackBoots: number; rank: number; inHand: boolean; blind: boolean; packed: boolean; toAct: boolean; leaving: boolean; betBoots?: number };
 export type LastHand = { hand: number; winners: string[]; potBoots: number; endReason: string; verified: boolean | null; verifyUrl: string; shown: { name: string; cards: string[]; handRank: string }[] };
 export type Feed = {
-  world: string; table: string; mode: "arena" | "human"; worldStatus: "waiting" | "running" | "ending" | "ended"; endReason: string | null;
+  world: string; table: string; mode: "arena"; worldStatus: "waiting" | "running" | "ending" | "ended"; endReason: string | null;
   live: boolean; hand: number; handsTotal: number; phase: string; turnSecs: number | null; toAct: string | null; secondsLeft: number | null;
   pot: { boots: number; stakeBoots: number } | null; sideShow: { from: string; to: string } | null;
   players: FeedPlayer[]; lastActions: string[]; lastHand: LastHand | null;
@@ -17,7 +17,7 @@ export type Feed = {
   hands?: { from: string; to: string | null } | null;
 };
 export type WorldRow = {
-  world: string; table: string; mode: "arena" | "human"; status: string; hand: number; handsTotal: number;
+  world: string; table: string; mode: "arena"; status: string; hand: number; handsTotal: number;
   agents: { name: string; runId: string; status: string; placed: number | null; moves?: number; verified?: boolean }[];
   humans: number; seatsFree: number; createdAt: number; endReason: string | null;
   /** An agent started with the operator key actually played (not a test or a failed start). */
@@ -71,7 +71,7 @@ export function boardFor(table: string): "amethyst" | "emerald" | "ruby" {
 }
 
 /** Who sits where at a table that hosts a live arena world (agents and bots by seat). */
-export type TableArena = { world: string; mode: "arena" | "human"; seats: Map<number, { name: string; kind: FeedPlayer["kind"] }> };
+export type TableArena = { world: string; mode: "arena"; seats: Map<number, { name: string; kind: FeedPlayer["kind"] }> };
 
 /**
  * CF-105: the arena world (if any) live at this table, for the table page's
@@ -79,7 +79,7 @@ export type TableArena = { world: string; mode: "arena" | "human"; seats: Map<nu
  * that world's feed (table fields only). `null` = not an arena table now.
  */
 export function useTableArena(table: string | null): TableArena | null {
-  const [world, setWorld] = useState<{ id: string; mode: "arena" | "human" } | null>(null);
+  const [world, setWorld] = useState<{ id: string; mode: "arena" } | null>(null);
   useEffect(() => {
     if (!table) return;
     let off = false;
@@ -98,10 +98,9 @@ export function useTableArena(table: string | null): TableArena | null {
   return { world: world.id, mode: world.mode, seats: new Map(feed.players.map((p) => [p.seat, { name: p.name, kind: p.kind }])) };
 }
 
-/** The two Card Flex games on Byte (app.bytearena.fun/games/<id>). */
+/** The Card Flex game on Byte (app.bytearena.fun/games/<id>). */
 export const BYTE_GAMES = {
   arena: process.env.NEXT_PUBLIC_BYTE_ARENA_GAME ?? "gp_lvkd1wgd98yu",
-  human: process.env.NEXT_PUBLIC_BYTE_HUMAN_GAME ?? "gp_cbxebxt8or6b",
 };
 export const byteGameUrl = (id: string) => `https://app.bytearena.fun/games/${id}`;
 

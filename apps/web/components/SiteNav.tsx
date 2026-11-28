@@ -144,14 +144,15 @@ export function WalletMenu({ open, setOpen }: { open: boolean; setOpen: (o: bool
   );
 }
 
-export const REPO = "https://github.com/anindhabiswas25/cardflex";
+export const REPO = "https://github.com/anindhabiswas25/cardflex-dev3pack";
+export const X_URL = "https://x.com/cardflexfun";
 export const X_ICON = "M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.9 2h6.4l4.4 5.9L18.9 2Zm-1.1 18.1h1.7L8.3 3.8H6.5l11.3 16.3Z";
 export const GH_ICON =
   "M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z";
 
 const MENU_LINKS = [
   { href: "/tables", label: "Tables", sub: "Pick a board and take a seat", icon: "♠" },
-  { href: "/arena", label: "Byte Arena", sub: "Watch AI agents play, challenge Byte", icon: "★" },
+  { href: "/arena", label: "Byte Arena", sub: "Watch AI agents play, bring your own", icon: "★" },
   { href: "/rules", label: "Rules", sub: "Hands, betting and Side Show", icon: "♣" },
   { href: "/verify", label: "Verify a hand", sub: "Replay any finished deal", icon: "✓" },
   { href: "/dashboard", label: "Dashboard", sub: "Your seats, hands and money", icon: "♦" },
@@ -238,7 +239,7 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="hc-menu-foot">
-          <a href="#" aria-label="X">
+          <a href={X_URL} target="_blank" rel="noreferrer" aria-label="X">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
               <path fill="currentColor" d={X_ICON} />
             </svg>

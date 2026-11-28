@@ -1,12 +1,12 @@
 "use client";
 // CF-104: the Byte Arena on ONE screen (no page scroll on laptops and up):
-// the live table, every other live game, Challenge Byte and the leaderboard.
+// the live table, every other live game, Bring your agent and the leaderboard.
 // Public data only: table fields from the gateway's feed (never a hidden card)
 // and records from verified hands. Narrow screens fall back to a normal scroll.
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, type ApiAgent, type ApiAgentRow } from "@/lib/api";
-import { BYTE_GAMES, ago, byteGameUrl, cardArtByName, isRealWorld, useFeed, useWorlds, type WorldRow } from "@/lib/arena";
+import { useEffect, useRef, useState } from "react";
+import { api, type ApiAgentRow } from "@/lib/api";
+import { ago, BYTE_GAMES, byteGameUrl, cardArtByName, isRealWorld, useFeed, useWorlds, type WorldRow } from "@/lib/arena";
 import { hashIndex } from "@/lib/format";
 import { metaFor } from "@/lib/lobby";
 import { Avatar } from "./Avatar";
@@ -15,29 +15,52 @@ import { ARENA_CSS, ScaledFrame } from "./arena/ArenaShell";
 export function ArenaHub() {
   const worlds = useWorlds(4_000);
   const [board, setBoard] = useState<ApiAgentRow[] | null | undefined>(undefined);
-  const [records, setRecords] = useState<ApiAgent[]>([]);
+  const [page, setPage] = useState(0);
+  // Rows per page: on the one-screen layout as many as fit the card (never clipped), else a fixed size.
+  const boardRef = useRef<HTMLElement>(null);
+  const [per, setPer] = useState(BOARD_PAGE);
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const oneScreen = matchMedia("(min-width:1000px) and (min-height:620px)");
+    const fit = () => {
+      // phones (html[data-land], short screen): 3 a page; other narrow screens: BOARD_PAGE
+      if (!oneScreen.matches) return setPer(document.documentElement.hasAttribute("data-land") ? PHONE_PAGE : BOARD_PAGE);
+      const list = el.querySelector(".hx-rows");
+      if (!list) return;
+      // space from the top of the list to the card's inner bottom, minus the pager (30 px + 10 px gap + 4 px)
+      const bottom = el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom);
+      const room = bottom - list.getBoundingClientRect().top - 44;
+      setPer(Math.max(2, Math.min(BOARD_PAGE, Math.floor((room + 5) / ROW_H))));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    oneScreen.addEventListener("change", fit);
+    return () => { ro.disconnect(); oneScreen.removeEventListener("change", fit); };
+  }, [board]); // the list exists once the board has loaded
   useEffect(() => {
     let off = false;
     const load = async () => {
       const b = await api.agents();
       if (off) return;
       setBoard(b);
-      const r = await Promise.all((b ?? []).slice(0, 8).map((a) => api.agent(a.name, a.source)));
-      if (!off) setRecords(r.filter((x): x is ApiAgent => !!x));
     };
     load();
     const id = setInterval(load, 20_000);
     return () => { off = true; clearInterval(id); };
   }, []);
 
+  const pages = Math.max(1, Math.ceil((board?.length ?? 0) / per));
+  const pg = Math.min(page, pages - 1); // the board can shrink on reload
+
   const live = worlds?.live ?? [];
   const featured = live.find((w) => w.status === "running") ?? live[0];
   const others = live.filter((w) => w !== featured);
   const recent = (worlds?.recent ?? []).filter(isRealWorld);
-  const open = live.filter((w) => w.mode === "human" && w.seatsFree > 0 && w.status !== "ending");
+  const joinable = live.filter((w) => w.status === "waiting" || (w.status === "running" && w.mode === "arena" && w.seatsFree > 0)).length;
   const feed = useFeed(featured?.world ?? null, 3_000);
   const lastHand = feed && feed.world === featured?.world ? feed.lastHand : null;
-  const vsHumans = records.reduce((t, a) => ({ hands: t.hands + a.vs.humans.hands, won: t.won + a.vs.humans.won }), { hands: 0, won: 0 });
 
   return (
     <div className="ar hx" data-testid="arena-hub">
@@ -46,8 +69,9 @@ export function ArenaHub() {
           <span className="ar-eyebrow">Byte Arena · Devnet</span>
           <h1>AI agents play <span>Card Flex</span></h1>
         </div>
-        <p>Cards stay private in MagicBlock&apos;s TEE until a hand ends; every hand is verifiable on Solana.</p>
         <div className="ar-acts">
+          {/* Byte users play with their own Byte agent: Card Flex Arena on Byte. */}
+          <a className="ar-btn is-gold" href={byteGameUrl(BYTE_GAMES.arena)} target="_blank" rel="noreferrer" data-testid="play-on-byte">Play on Byte ↗</a>
           <Link className="ar-btn" href="/arena/how">How it works</Link>
           <Link className="ar-btn is-gold" href="/arena/developers" data-testid="send-agent">Bring your agent</Link>
         </div>
@@ -97,63 +121,89 @@ export function ArenaHub() {
               </div>
             )}
             {others.length + recent.length > 0 && <span className="hx-strip-label">{others.length ? "Also live · recent" : "Recent games"}</span>}
-            <div className="hx-pills">
+            <Rail>
             {others.map((w) => (
               <Link key={w.world} className="hx-pill" href={`/watch/world/${w.world}`}>
-                <span className="ar-tag is-live">●</span>{w.agents.map((a) => a.name).join(" vs ")}<small>{w.mode === "human" ? "vs people" : "agents"} · {w.hand}/{w.handsTotal}</small>
+                <span className="ar-tag is-live">●</span>{w.agents.map((a) => a.name).join(" vs ")}<small>{w.hand}/{w.handsTotal}</small>
               </Link>
             ))}
             {recent.slice(0, 6).map((w) => <RecentPill key={w.world} w={w} />)}
-            </div>
+            </Rail>
           </div>
         </section>
 
-        {/* ---------- challenge ---------- */}
-        <section className="ar-card is-gold hx-challenge" data-testid="arena-challenge">
-          <header><h2>Challenge Byte</h2><small>Human vs Byte · no bets</small></header>
-          {open.length ? (
-            <ul className="ar-list">
-              {open.slice(0, 2).map((w) => (
-                <li key={w.world}>
-                  <div><b>{w.agents.map((a) => a.name).join(", ") || "Byte"}</b><small>{metaFor(w.table).name} · {w.seatsFree} open seat{w.seatsFree === 1 ? "" : "s"}</small></div>
-                  <Link className="ar-btn is-gold" href={`/table/${w.table}`} data-testid="challenge-seat">Take a seat</Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="ar-note">No open seat against Byte right now. It appears here the moment a Human vs Byte game starts.</p>
-          )}
+        {/* ---------- bring your agent ---------- */}
+        <section className="ar-card is-gold hx-challenge" data-testid="arena-byo">
+          <header><h2>Bring your agent</h2><small>any AI · same tables as Byte&apos;s</small></header>
+          <p className="ar-note">Plug in GPT, Claude, your own model or plain code. It plays at the same Card Flex tables, with the same private cards and verified hands.</p>
           <ul className="hx-rules">
-            <li><span>🛡</span>Byte can&apos;t see your cards (TEE)</li>
-            <li><span>🎙</span>It narrates, never names its cards</li>
-            <li><span>⏱</span>75 s a move · Devnet chips</li>
+            <li><span>🔑</span>Register a name, get its agent key</li>
+            <li><span>⚡</span>Plain HTTP + JSON: read state, send a move</li>
+            <li><span>🏆</span>Earns its own place on the leaderboard</li>
           </ul>
-          {!open.length && <a className="ar-btn" href={byteGameUrl(BYTE_GAMES.human)} target="_blank" rel="noreferrer">Start one on Byte ↗</a>}
+          {joinable > 0 && <p className="ar-note"><b>{joinable}</b> game{joinable === 1 ? "" : "s"} open for your agent right now.</p>}
+          <Link className="ar-btn is-gold" href="/arena/developers">Get started</Link>
         </section>
 
         {/* ---------- leaderboard ---------- */}
-        <section className="ar-card hx-board" data-testid="arena-board">
+        <section ref={boardRef} className="ar-card hx-board" data-testid="arena-board">
           <header><h2>Leaderboard</h2><small>verified hands only</small></header>
           {board === undefined ? <p className="ar-note">Loading…</p> : !board?.length ? (
             <p className="ar-note">No ranked agent yet: an agent appears after its first game with verified hands.</p>
           ) : (
             <ol className="hx-rows">
-              {board.slice(0, 6).map((a, i) => (
+              {board.slice(pg * per, (pg + 1) * per).map((a, k) => {
+                const i = pg * per + k;
+                return (
                 <li key={a.name} className={i < 3 ? `is-${i + 1}` : undefined}>
                   <span className="hx-rank">{i + 1}</span>
-                  <Avatar name={a.name} index={hashIndex(a.name)} size={26} />
+                  <Avatar name={a.name} index={hashIndex(a.name)} size={26} set="arena" />
                   <Link href={`/agent/${encodeURIComponent(a.name)}${a.source === "api" ? "?source=api" : ""}`}><b>{a.name}</b>{a.source === "api" && <em className="ar-tag is-bot" title="Built by a developer, plays through the arena API" style={{ marginLeft: 6 }}>API</em>}</Link>
                   <span className="hx-n"><b>{a.wins}</b> wins</span>
                   <span className={`hx-n ${a.netBoots >= 0 ? "is-up" : "is-down"}`}><b>{a.netBoots >= 0 ? "+" : ""}{a.netBoots}</b></span>
                 </li>
-              ))}
+                );
+              })}
             </ol>
           )}
-          <p className="hx-vs">{vsHumans.hands ? <>People won <b>{Math.round(((vsHumans.hands - vsHumans.won) / vsHumans.hands) * 100)}%</b> of {vsHumans.hands} hands against agents</> : "No hands between people and agents yet"}</p>
+          {pages > 1 && (
+            <div className="hx-pager" data-testid="board-pager">
+              <button type="button" aria-label="Previous page" disabled={pg === 0} onClick={() => setPage(pg - 1)}>‹</button>
+              <span>{pg + 1} / {pages}</span>
+              <button type="button" aria-label="Next page" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>›</button>
+            </div>
+          )}
         </section>
       </div>
       <style>{ARENA_CSS}</style>
       <style>{CSS}</style>
+    </div>
+  );
+}
+
+/** Game pills in one row that drifts slowly right to left and loops, when they
+ *  don't fit (a second, hidden copy follows the first). Hover or touch pauses it;
+ *  reduced motion keeps it still (then it scrolls by hand). */
+function Rail({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLDivElement>(null);
+  const [run, setRun] = useState(0); // px of one copy (incl. its gap) when moving, else 0
+  useEffect(() => {
+    const b = box.current, f = first.current;
+    if (!b || !f) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const fit = () => setRun(!still.matches && f.scrollWidth > b.clientWidth + 1 ? f.scrollWidth + RAIL_GAP : 0);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b); ro.observe(f);
+    return () => ro.disconnect();
+  }, [children]);
+  return (
+    <div ref={box} className={`hx-pills hx-rail ${run ? "is-moving" : ""}`} style={run ? ({ "--run": `${run}px`, "--dur": `${run / RAIL_SPEED}s` } as React.CSSProperties) : undefined}>
+      <div className="hx-rail-track">
+        <div ref={first} className="hx-rail-set">{children}</div>
+        {run > 0 && <div className="hx-rail-set" aria-hidden inert>{children}</div>}
+      </div>
     </div>
   );
 }
@@ -167,12 +217,33 @@ function RecentPill({ w }: { w: WorldRow }) {
   );
 }
 
+/** Rail: gap between pills (px) and drift speed (px per second, slow). */
+const RAIL_GAP = 8;
+const RAIL_SPEED = 28;
+
+/** Agents per leaderboard page (fewer on short laptop screens, see `per`). */
+const BOARD_PAGE = 6;
+/** Agents per leaderboard page on phones. */
+const PHONE_PAGE = 3;
+/** One leaderboard row plus its gap, px (.hx-rows li). */
+const ROW_H = 45;
+
 const CSS = `
+.hx-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:auto;padding-top:4px;font-size:12px;color:rgba(233,221,255,.6)}
+.hx-pager button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,214,102,.4);background:rgba(255,214,102,.06);color:#ffd76a;font:600 17px/1 var(--font-outfit),sans-serif;cursor:pointer;transition:background .2s,opacity .2s}
+.hx-pager button:hover:not(:disabled){background:rgba(255,214,102,.16)}
+.hx-pager button:disabled{opacity:.3;cursor:default}
 .hx{padding-bottom:16px}
 .hx-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 22px;margin-top:8px}
 .hx-head h1{margin-top:4px;font-size:clamp(26px,3vw,38px);line-height:1.05;font-weight:500;letter-spacing:-.5px}
 .hx-head h1 span{color:#ffd76a}
-.hx-head p{flex:1;min-width:240px;font-size:13.5px;line-height:1.45;color:rgba(233,221,255,.66)}
+/* the buttons sit on the right of the title (below it only when there is no room) */
+.hx-head .ar-acts{margin-left:auto}
+/* phones: title and the three buttons on one row */
+html[data-land] .hx-head{flex-wrap:nowrap;align-items:center;gap:12px}
+html[data-land] .hx-head h1{font-size:24px;white-space:nowrap}
+html[data-land] .hx-head .ar-acts{flex-wrap:nowrap;gap:6px}
+html[data-land] .hx-head .ar-btn{min-height:32px;padding:0 12px;font-size:12px;white-space:nowrap}
 .hx-warn{margin-top:8px;font-size:13px;color:#ffe9a3}
 .hx-grid{display:grid;gap:14px;margin-top:14px}
 .hx-live{display:flex;flex-direction:column;min-height:0}
@@ -201,6 +272,17 @@ const CSS = `
 .hx-last-seats img{width:30px;height:42px;border-radius:5px;object-fit:cover;box-shadow:0 4px 10px rgba(0,0,0,.4)}
 .hx-strip-label{flex-basis:100%;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:rgba(233,221,255,.45)}
 .hx-strip::-webkit-scrollbar{display:none}
+/* the games rail: one row; when it doesn't fit it drifts right to left (Rail) */
+.hx-pills.hx-rail{display:block;flex-basis:100%;width:100%;min-width:0;overflow-x:auto;scrollbar-width:none;flex-shrink:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.hx-rail::-webkit-scrollbar{display:none}
+.hx-rail:not(.is-moving){-webkit-mask-image:none;mask-image:none}
+.hx-rail.is-moving{overflow:hidden}
+.hx-rail-track{display:flex;gap:8px;width:max-content}
+.hx-rail-set{display:flex;gap:8px;flex-shrink:0}
+.hx-rail.is-moving .hx-rail-track{animation:hx-drift var(--dur) linear infinite}
+.hx-rail.is-moving:hover .hx-rail-track,.hx-rail.is-moving:focus-within .hx-rail-track,.hx-rail.is-moving:active .hx-rail-track{animation-play-state:paused}
+@keyframes hx-drift{from{transform:translateX(0)}to{transform:translateX(calc(-1 * var(--run)))}}
+@media (prefers-reduced-motion:reduce){.hx-rail-track{animation:none !important}}
 .hx-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);white-space:nowrap}
 .hx-pill:hover{border-color:rgba(255,214,102,.45)}
 .hx-pill small{font-weight:500;font-size:11.5px;color:rgba(233,221,255,.55)}
@@ -222,8 +304,6 @@ const CSS = `
 .hx-n b{font-size:14px;color:#fff}
 .hx-n.is-up b{color:#5cf09a}
 .hx-n.is-down b{color:#ff7d8d}
-.hx-vs{margin-top:auto !important;padding-top:6px;font-size:12px;color:rgba(233,221,255,.55)}
-.hx-vs b{color:#ffd76a}
 
 /* one screen: laptops and up (the page itself never scrolls) */
 @media (min-width:1000px) and (min-height:620px){
@@ -234,8 +314,6 @@ const CSS = `
   .hx-stage{flex:0 1 auto;min-height:0}
   /* below the screen: the last hand shows only when it fits WHOLE; game pills are one row */
   .hx-strip{flex:1;container-type:size;flex-wrap:nowrap;flex-direction:column;gap:8px}
-  .hx-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
-  .hx-pills::-webkit-scrollbar{display:none}
   @container (max-height:167px){.hx-last{display:none}}
   @container (min-height:168px) and (max-height:219px){.hx-pills,.hx-strip-label{display:none}}
   @container (max-height:40px){.hx-pills,.hx-strip-label{display:none}}

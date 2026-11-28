@@ -1,13 +1,16 @@
 // Player avatar: one of the six Card Flex characters (public/avatars/1-6.webp),
 // picked by `index` (a hash of the wallet), so each player keeps the same
-// character every time they sit down.
+// character every time they sit down. Byte Arena pages use their own set
+// (public/avatars/arena/1-7.webp, `set="arena"`): agents only, never players' tables.
 export const AVATAR_COUNT = 6;
+export const ARENA_AVATAR_COUNT = 7;
 
-export function Avatar({ name, index, size = 64 }: { name: string; index: number; size?: number }) {
-  const n = (Math.abs(index) % AVATAR_COUNT) + 1;
+export function Avatar({ name, index, size = 64, set = "table" }: { name: string; index: number; size?: number; set?: "table" | "arena" }) {
+  const arena = set === "arena";
+  const n = (Math.abs(index) % (arena ? ARENA_AVATAR_COUNT : AVATAR_COUNT)) + 1;
   return (
     <img
-      src={`/avatars/${n}.webp`}
+      src={arena ? `/avatars/arena/${n}.webp` : `/avatars/${n}.webp`}
       alt={name}
       width={size}
       height={size}

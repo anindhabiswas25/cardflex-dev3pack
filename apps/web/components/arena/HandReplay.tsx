@@ -96,7 +96,7 @@ export function HandReplay({ table, hand }: { table: string; hand: string }) {
               const faceUp = s.seen || done;
               return (
                 <div key={s.seat} className={`rp-seat ${step.actor === s.seat && !done ? "is-acting" : ""} ${!s.active && !done ? "is-packed" : ""} ${win ? "is-win" : ""}`} data-testid={`replay-seat-${s.seat}`}>
-                  <Avatar name={who.name} index={hashIndex(wallet)} size={52} />
+                  <Avatar name={who.name} index={hashIndex(wallet)} size={52} set="arena" />
                   <b>{who.name} {who.kind !== "human" && <em className={`ar-tag ${who.kind === "bot" ? "is-bot" : ""}`}>{who.kind === "bot" ? "BOT" : "AI"}</em>}</b>
                   <div className="rp-cards">
                     {cards.length === 3 ? cards.map((c) => <CardFace key={c} src={faceUp ? cardArt(c) : "/cards/back-amethyst.webp"} alt="" size={34} />) : <small>cards not shown</small>}

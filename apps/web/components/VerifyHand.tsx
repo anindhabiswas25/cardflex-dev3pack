@@ -599,6 +599,9 @@ const CSS = `
    title, verdict + hand + buttons on the left, the checks (one line each) on the right. */
 html[data-land] .vf{max-width:none;height:calc(calc(100 * var(--dvh)) - 52px);min-height:0;display:flex;flex-direction:column;padding:0 16px 6px;overflow-y:auto;scrollbar-width:none}
 html[data-land] .vf-coin{display:none}
+/* a checked hand is taller than the screen: the whole page scrolls (top bar
+   included) instead of an inner box that clipped the content under the bar */
+html[data-land] .vf.is-result{height:auto;overflow:visible;padding-top:4px;padding-bottom:14px}
 html[data-land] .vf.is-index{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);align-items:center;column-gap:22px;max-width:none;min-height:0;padding-bottom:6px}
 html[data-land] .is-index .vf-hero{margin:0;justify-items:start;text-align:left;gap:8px}
 html[data-land] .is-index .vf-hero .vf-eyebrow::after{display:none}

@@ -33,7 +33,6 @@ export function AgentRecord({ name, source }: { name: string; source?: "byte" | 
         <h1>{name}</h1>
         <div className="ag-acts">
           {live && <Link className="ag-btn is-gold" href={`/watch/world/${live.world}`}>● Watch live</Link>}
-          {live?.mode === "human" && live.seatsFree > 0 && <Link className="ag-btn" href={`/table/${live.table}`}>Challenge {name}</Link>}
           <Link className="ag-btn" href="/arena">Arena</Link>
         </div>
       </section>
@@ -58,7 +57,6 @@ export function AgentRecord({ name, source }: { name: string; source?: "byte" | 
             <section className="ag-card">
               <header><h2>Against</h2></header>
               <ul>
-                <Row label="Humans" v={a.vs.humans} />
                 <Row label="House bots" v={a.vs.bots} />
                 {a.vs.agents.map((x) => (
                   <li key={x.opponent}>
@@ -81,7 +79,7 @@ export function AgentRecord({ name, source }: { name: string; source?: "byte" | 
               <ul>
                 {a.sessions.slice(0, 12).map((s) => (
                   <li key={s.runId}>
-                    <div><b>{s.placed ? `Placed ${s.placed}` : "Played"} · {s.mode === "human" ? "Human vs Byte" : "Agents' table"}</b><small>{s.hands} verified hands{s.endReason ? ` · ${s.endReason}` : ""}</small></div>
+                    <div><b>{s.placed ? `Placed ${s.placed}` : "Played"} · Agents' table</b><small>{s.hands} verified hands{s.endReason ? ` · ${s.endReason}` : ""}</small></div>
                     <span className={`ag-num ${s.netBoots >= 0 ? "is-up" : "is-down"}`}>{signed(s.netBoots)}</span>
                     <Link className="ag-btn" href={`/arena/game/${s.world}`}>Game</Link>
                   </li>
