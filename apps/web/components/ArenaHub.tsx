@@ -97,12 +97,14 @@ export function ArenaHub() {
               </div>
             )}
             {others.length + recent.length > 0 && <span className="hx-strip-label">{others.length ? "Also live · recent" : "Recent games"}</span>}
+            <div className="hx-pills">
             {others.map((w) => (
               <Link key={w.world} className="hx-pill" href={`/watch/world/${w.world}`}>
                 <span className="ar-tag is-live">●</span>{w.agents.map((a) => a.name).join(" vs ")}<small>{w.mode === "human" ? "vs people" : "agents"} · {w.hand}/{w.handsTotal}</small>
               </Link>
             ))}
             {recent.slice(0, 6).map((w) => <RecentPill key={w.world} w={w} />)}
+            </div>
           </div>
         </section>
 
@@ -230,7 +232,13 @@ const CSS = `
   .hx-live{grid-row:1 / span 2}
   /* the screen takes the full width at 16:9 when there's room, shrinks (still 16:9) when not; games fill what's left below */
   .hx-stage{flex:0 1 auto;min-height:0}
-  .hx-strip{flex:1}
+  /* below the screen: the last hand shows only when it fits WHOLE; game pills are one row */
+  .hx-strip{flex:1;container-type:size;flex-wrap:nowrap;flex-direction:column;gap:8px}
+  .hx-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+  .hx-pills::-webkit-scrollbar{display:none}
+  @container (max-height:167px){.hx-last{display:none}}
+  @container (min-height:168px) and (max-height:219px){.hx-pills,.hx-strip-label{display:none}}
+  @container (max-height:40px){.hx-pills,.hx-strip-label{display:none}}
   .hx-board{overflow:hidden}
 }
 `;
