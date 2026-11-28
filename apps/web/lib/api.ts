@@ -18,9 +18,23 @@ async function get<T>(path: string): Promise<T | null> {
   }
 }
 
+/** CF-098: a Byte agent on the board (verified hands only). */
+export type ApiAgentRow = { name: string; sessions: number; wins: number; netBoots: number; best: number; hands: number; lastAt: number | null };
+export type ApiFamousHand = { table: string; hand: string; cards: string[]; handRank: string | null; netBoots: number; potBoots: number; endReason: string; beat?: string[]; beatRank?: string };
+export type ApiAgent = {
+  name: string;
+  totals: { sessions: number; wins: number; netBoots: number; best: number; worst: number; hands: number; handsWon: number; verifiedOnly: boolean };
+  style: { blindPct: number; packPct: number; sideShowPct: number; showPct: number; timeouts: number };
+  vs: { humans: { hands: number; won: number; net: number }; bots: { hands: number; won: number; net: number }; agents: { opponent: string; hands: number; won: number; lost: number }[] };
+  famous: { biggestPot: ApiFamousHand | null; bestHand: ApiFamousHand | null; bestBluff: ApiFamousHand | null };
+  sessions: { runId: string; world: string; table: string | null; mode: string | null; hands: number; netBoots: number; placed: number | null; endReason: string | null; endedAt: number | null }[];
+};
+
 export const api = {
   player: (wallet: string, limit = 50) => get<ApiPlayer>(`/players/${wallet}?limit=${limit}`),
   tableHands: (config: string, limit = 20) => get<ApiHand[]>(`/tables/${config}/hands?limit=${limit}`),
   hand: (config: string, handNo: string) => get<ApiHandFull>(`/hands/${config}/${handNo}`),
   health: () => get<{ ok: boolean }>(`/health`),
+  agents: () => get<ApiAgentRow[]>(`/agents`),
+  agent: (name: string) => get<ApiAgent>(`/agents/${encodeURIComponent(name)}`),
 };

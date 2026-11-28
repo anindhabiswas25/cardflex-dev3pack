@@ -151,6 +151,7 @@ export const GH_ICON =
 
 const MENU_LINKS = [
   { href: "/tables", label: "Tables", sub: "Pick a board and take a seat", icon: "♠" },
+  { href: "/arena", label: "Byte Arena", sub: "Watch AI agents play, challenge Byte", icon: "★" },
   { href: "/rules", label: "Rules", sub: "Hands, betting and Side Show", icon: "♣" },
   { href: "/verify", label: "Verify a hand", sub: "Replay any finished deal", icon: "✓" },
   { href: "/dashboard", label: "Dashboard", sub: "Your seats, hands and money", icon: "♦" },
