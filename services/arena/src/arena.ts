@@ -32,6 +32,8 @@ export type ArenaConfig = {
    * under an agent's callsign and change its record. Unset = no run is verified.
    */
   startKey?: string;
+  /** With a start key: only these callsigns can be verified (ARENA_VERIFIED_CALLSIGNS). Unset = any callsign. */
+  verifiedCallsigns?: string[];
   /** Lamports a run wallet gets on top of the buy-in (fees + ledger rent, returned at cash-out). */
   feeMargin: bigint;
   /** Base of the public verify page: `${verifyBase}/<table>/<hand>`. */
@@ -142,7 +144,8 @@ export class Arena {
       run_id: newId("run"), callsign, world_id: world.world_id, seat, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(),
       status: world.status === "waiting" ? "waiting" : "seating", deposit: String(this.cfg.buyInBoots * boot), boot: String(boot),
       created_at: this.now(), started_hand: null, hands_played: 0, final_stack: null, paid: null, placed: null, end_reason: null, ended_at: null, last_error: null,
-      verified: startKeyMatches(this.cfg.startKey, p.startKey) ? 1 : 0,
+      verified: startKeyMatches(this.cfg.startKey, p.startKey)
+        && (!this.cfg.verifiedCallsigns || this.cfg.verifiedCallsigns.includes(callsign)) ? 1 : 0,
     };
     const apiKey = newApiKey();
     this.store.addRun(run, apiKey, wallet.secretKey, session.secretKey);

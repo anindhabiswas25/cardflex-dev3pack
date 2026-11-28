@@ -38,7 +38,7 @@ creates each private state directory. Configure the existing keeper once.
 
 | Environment file | Required settings |
 | --- | --- |
-| /etc/cardflex/arena.env | ARENA_HOST=127.0.0.1, ARENA_PORT=4330, CARDFLEX_ARENA_DB=/var/lib/cardflex-arena/arena.db, CARDFLEX_ARENA_POOL, CARDFLEX_ARENA_FAUCET_KEY, BOTS_URL=http://127.0.0.1:4332, VERIFY_BASE (public verify URL), RECYCLE_EMPTY_AT matching the keeper, ARENA_START_KEY (random, 16–128 of `A-Za-z0-9_-`, e.g. `openssl rand -hex 24`) |
+| /etc/cardflex/arena.env | ARENA_HOST=127.0.0.1, ARENA_PORT=4330, CARDFLEX_ARENA_DB=/var/lib/cardflex-arena/arena.db, CARDFLEX_ARENA_POOL, CARDFLEX_ARENA_FAUCET_KEY, BOTS_URL=http://127.0.0.1:4332, VERIFY_BASE (public verify URL), RECYCLE_EMPTY_AT matching the keeper, ARENA_START_KEY (random, 16–128 of `A-Za-z0-9_-`, e.g. `openssl rand -hex 24`), ARENA_VERIFIED_CALLSIGNS |
 | /etc/cardflex/arena-bots.env | BOTS_PORT=4332, CARDFLEX_BOTS_DB=/var/lib/cardflex-arena-bots/bots.db, CARDFLEX_BOTS_FAUCET_KEY |
 
 Set CARDFLEX_ARENA_PUBLIC_DB on the gateway and indexer to
@@ -63,14 +63,21 @@ Render both documents with the actual public gateway URL and the gateway's
 `ARENA_START_KEY` in the environment (the renderer writes it into the start
 call; never commit a rendered document). Only runs started with that key
 count in public agent records: anyone can type a callsign, so without it a
-stranger could play as "Byte" and change Byte's record. The command puts
+stranger could play as "Byte" and change Byte's record. Set
+`ARENA_VERIFIED_CALLSIGNS` to the callsigns Byte uses, so a leaked key can't
+verify any other name. The key travels in the document to Byte (who parses
+and runs it): save the game PRIVATE, write rendered files with `umask 077`
+outside `/tmp`, and delete them after upload. Rotate on any suspected leak:
+new `ARENA_START_KEY` in `/etc/cardflex/arena.env`, restart the gateway,
+re-render and re-upload both documents. Rotation never changes past
+records (runs keep the `verified` they were started with). The command puts
 the public origin and API path prefix in the Byte manifest. For authenticated
 preview supply BYTE_GAME_TOKEN through the local environment. The preview
 subcommand sends the document to Byte's parser. Saving the game and running
 the agent are separate operator actions.
 
 ```bash
-node scripts/byte-document.mjs arena "$PUBLIC_GATEWAY" > /tmp/card-flex-arena.md
+(umask 077; node scripts/byte-document.mjs arena "$PUBLIC_GATEWAY" > ~/card-flex-arena.md)
 node scripts/byte-document.mjs arena "$PUBLIC_GATEWAY" --preview
 node scripts/byte-document.mjs human "$PUBLIC_GATEWAY" --preview
 ```

@@ -4,6 +4,7 @@
 //   CARDFLEX_ARENA_TABLES                   arena table configs, comma-separated (default CARDFLEX_TABLES)
 //   CARDFLEX_ARENA_DB                       sqlite file (holds run keys: keep it private)
 //   ARENA_START_KEY                         operator start key; only runs started with it count in agent records
+//   ARENA_VERIFIED_CALLSIGNS                optional: comma-separated callsigns the start key may verify
 //   ARENA_PORT (4331), ARENA_HOST (127.0.0.1), VERIFY_BASE, BUY_IN_BOOTS (100),
 //   WAIT_SECS (180), IDLE_SECS (300), TICK_MS (500), BOTS_URL (house bots, e.g. http://127.0.0.1:4332)
 import { readFileSync } from "node:fs";
@@ -31,6 +32,7 @@ const arena = new Arena(store, chain, {
   tables: pool ? (mode) => pool.list().filter((row) => row.mode === mode).map((row) => new PublicKey(row.address)) : tables.map((t) => new PublicKey(t)),
   buyInBoots: BigInt(env.BUY_IN_BOOTS ?? 100),
   startKey: env.ARENA_START_KEY || undefined,
+  verifiedCallsigns: env.ARENA_VERIFIED_CALLSIGNS ? env.ARENA_VERIFIED_CALLSIGNS.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
   feeMargin: 10_000_000n,
   verifyBase: env.VERIFY_BASE ?? "http://localhost:3131/verify",
   waitSecs: Number(env.WAIT_SECS ?? 180),

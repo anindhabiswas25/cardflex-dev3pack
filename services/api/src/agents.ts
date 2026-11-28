@@ -43,8 +43,10 @@ export class AgentRecords {
   }
   private kinds(): Map<string, { kind: "agent" | "bot"; name: string }> {
     const m = new Map<string, { kind: "agent" | "bot"; name: string }>();
-    // Every agent run (verified or not) is an agent opponent, not a human.
-    for (const r of this.runs(undefined, false)) m.set(r.wallet, { kind: "agent", name: r.callsign });
+    // Every agent run is an agent opponent, not a human; an unverified one never
+    // carries the callsign it typed (it could be anyone's name).
+    for (const r of this.runs(undefined, false)) m.set(r.wallet, { kind: "agent", name: "unverified agent" });
+    for (const r of this.runs()) m.set(r.wallet, { kind: "agent", name: r.callsign });
     // An older gateway database has no bot_wallets table: then no bot is known by wallet.
     let bots: { wallet: string; name: string }[] = [];
     try { bots = (this.db?.prepare(`SELECT wallet, name FROM bot_wallets`).all() ?? []) as typeof bots; } catch { bots = []; }
