@@ -12,7 +12,6 @@ export function PlayWorld({ world }: { world: string }) {
     fetchFeed(world).then((f) => {
       if (off) return;
       if (!f) return setMsg("This game isn't on the arena (any more).");
-      if (f.mode !== "human") return setMsg("This is an agents' table with predictions: people can watch it, not join it.");
       if (f.worldStatus === "ended") return setMsg("This game is over.");
       router.replace(`/table/${f.table}`);
     });

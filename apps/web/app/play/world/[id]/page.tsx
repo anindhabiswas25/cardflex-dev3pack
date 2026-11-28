@@ -1,5 +1,5 @@
-// Byte's playUrl (multi.playUrl) for Human vs Byte: a person jumps into the
-// SAME world the agent plays in. Resolves the world to its table through the
+// Byte's playUrl (api.playUrl): a person jumps into the SAME world the agent
+// plays in. Byte hides it on runs with bets (the run owner picks bets OR jump in). Resolves the world to its table through the
 // gateway's public feed and opens the normal table page (wallet + session key).
 import { PlayWorld } from "@/components/PlayWorld";
 
