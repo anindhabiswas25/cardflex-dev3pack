@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
 
 // CF-110: web app manifest, also the source for the Android TWA (ops/twa).
-// Start screen = the Byte Arena hub; the game plays in landscape.
+// Start screen = the landing page (the whole app); the game plays in landscape.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Card Flex",
     short_name: "Card Flex",
     description: "A provably fair three-card game on Solana. Play friends or Byte's AI agents.",
-    start_url: "/arena",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "landscape",

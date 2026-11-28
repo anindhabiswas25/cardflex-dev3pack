@@ -11,6 +11,18 @@ node_modules/
 .next/
 dist/
 .turbo/
+*.tsbuildinfo
+
+# Android app (TWA): APKs are build output; signing keys are secrets
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Local SQLite databases (keeper, API, gateway state)
+*.db
+*.db-shm
+*.db-wal
 
 # Secrets — never commit keys or real env files
 .env
