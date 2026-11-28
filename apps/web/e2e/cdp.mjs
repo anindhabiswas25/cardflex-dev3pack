@@ -41,6 +41,8 @@ export async function launch(port = 9333) {
       });
       const p = {
         name, logs,
+        /** Raw CDP call on this page's session (e.g. Page.getFrameTree). */
+        cdp: s,
         async goto(url) { await s("Page.navigate", { url }); await new Promise((r) => setTimeout(r, 1500)); },
         async eval(expr) {
           const r = await s("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
@@ -59,6 +61,17 @@ export async function launch(port = 9333) {
         async shot(file) { const { data } = await s("Page.captureScreenshot", { format: "png" }); writeFileSync(file, Buffer.from(data, "base64")); },
       };
       return p;
+    },
+    /** Browser-level CDP call (e.g. Target.getTargets / attachToTarget). */
+    send,
+    /** Evaluate in an iframe target (out-of-process frames aren't in the page's frame tree). */
+    async evalInFrame(urlPart, expr) {
+      const { targetInfos } = await send("Target.getTargets");
+      const t = targetInfos.find((x) => x.type === "iframe" && x.url.includes(urlPart));
+      if (!t) return null;
+      const { sessionId } = await send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+      const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true }, sessionId);
+      return r.result?.value ?? null;
     },
     close() { try { ws.close(); } catch {} proc.kill("SIGKILL"); },
   };

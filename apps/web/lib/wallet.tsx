@@ -42,7 +42,8 @@ function usable(w: StdWallet) {
 // library registers only where MWA works (Android browsers / the TWA).
 let mwaRegistered = false;
 async function registerMobileWallet() {
-  if (mwaRegistered || typeof window === "undefined") return;
+  // Android only (MWA has no transport elsewhere; the library would just warn).
+  if (mwaRegistered || typeof window === "undefined" || !/Android/i.test(navigator.userAgent)) return;
   mwaRegistered = true;
   try {
     const m = await import("@solana-mobile/wallet-standard-mobile");
