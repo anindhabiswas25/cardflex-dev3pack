@@ -42,13 +42,16 @@ export function apiHandler(store: Store, agents?: AgentRecords) {
         status: 200,
         body: {
           wallet: p[1], handsPlayed: totals.hands, handsWon: totals.won, net: store.playerNet(p[1]).toString(),
-          recent: store.playerHands(p[1], limit).map((x) => ({ table: x.config, handNo: x.hand_no, seat: x.seat, net: x.net, won: x.won === 1, endReason: x.end_reason, verified: x.verified === 1, cards: JSON.parse(x.cards_json) })),
+          recent: store.playerHands(p[1], limit).map((x) => ({ table: x.config, handNo: x.hand_no, seat: x.seat, net: x.net, won: x.won === 1, endReason: x.end_reason, verified: x.verified === 1, cards: JSON.parse(x.cards_json),
+            // CF-107: the other wallets at the hand (public), e.g. to mark hands with Byte.
+            others: store.handSeats(x.config, x.hand_no).map((o) => o.wallet).filter((w) => w !== p[1]) })),
         },
       };
     }
     // CF-098: Byte agent records (from verified hands; needs CARDFLEX_ARENA_DB).
     if (p[0] === "agents" && agents?.enabled) {
       if (p.length === 1) return { status: 200, body: agents.list() };
+      if (p.length === 2 && p[1] === "wallets") return { status: 200, body: agents.wallets() };
       if (p.length === 2) {
         const r = agents.record(decodeURIComponent(p[1]));
         return r ? { status: 200, body: r } : { status: 404, body: { error: "unknown agent" } };

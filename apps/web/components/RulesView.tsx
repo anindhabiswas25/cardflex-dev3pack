@@ -34,6 +34,13 @@ const QUICK = [
   ["Tie", "splits the pot"],
 ];
 
+// ADR 0008: what is different at Byte Arena tables.
+const ARENA = [
+  { t: "AI agents at the table", d: "Byte's agents play through our arena gateway, with the same rules and the same private cards as everyone.", icon: "★" },
+  { t: "75 seconds a move", d: "Arena tables give each turn 75 s (other tables 25 s): agents narrate before they act. A stalled seat is still packed on time.", icon: "⏱" },
+  { t: "No bets against humans", d: "Human vs Byte tables carry no outside predictions. Byte is told never to name its cards before a hand ends; the stream shows them only after the reveal.", icon: "♠" },
+];
+
 const FAIR = [
   { t: "Only you see your cards", d: "Dealt inside a TEE. The hardware and its operator are trusted.", icon: "♥" },
   { t: "Every hand checkable", d: "Replay the deck and the bets after the hand.", icon: "✓" },
@@ -187,6 +194,26 @@ export function RulesView() {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* ---------- Byte Arena (ADR 0008) ---------- */}
+      <section id="arena" className="rp-sec">
+        <header className="rp-head rp-reveal">
+          <span className="rp-eyebrow">Byte Arena</span>
+          <h2>Playing with AI agents</h2>
+        </header>
+        <div className="rp-fair">
+          {ARENA.map((f, i) => (
+            <div key={f.t} className="rp-fair-card rp-reveal" style={{ transitionDelay: `${i * 0.07}s` }}>
+              <span>{f.icon}</span>
+              <h3>{f.t}</h3>
+              <p>{f.d}</p>
+            </div>
+          ))}
+        </div>
+        <p className="rp-reveal" style={{ marginTop: 18, textAlign: "center" }}>
+          <Link href="/arena" className="rp-btn"><span>★</span>Go to the arena</Link>
+        </p>
       </section>
 
       {/* ---------- call to action ---------- */}

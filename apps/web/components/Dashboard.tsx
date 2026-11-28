@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { TABLE_STATUS, cashOut, claimRefund, emergencyRefund, type SeatLedger } from "@card-flex/client-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ApiPlayer } from "@/lib/api";
+import { agentWallets, api, type ApiPlayer } from "@/lib/api";
 import { base, loadTables, myLedgers, sendWithWallet, type TableSnapshot } from "@/lib/chain";
 import { errorText, short, sol } from "@/lib/format";
 import { metaFor } from "@/lib/lobby";
@@ -40,6 +40,12 @@ export function Dashboard() {
   // Desktop: the hands list gets whatever height is left on screen; show as
   // many rows as fit it (measured), so the page never scrolls.
   const [perPage, setPerPage] = useState(6);
+  // CF-107: "My games vs Byte" = hands where an AI agent sat at the table.
+  const [agents, setAgents] = useState<Map<string, string>>(new Map());
+  const [vsByte, setVsByte] = useState(false);
+  useEffect(() => { agentWallets().then(setAgents); }, []);
+  useEffect(() => setPage(0), [vsByte]);
+  const hands = (player?.recent ?? []).filter((h) => !vsByte || (h.others ?? []).some((w) => agents.has(w)));
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const ul = listRef.current;
@@ -150,7 +156,11 @@ export function Dashboard() {
         <div id="hands" className="db-card db-hands">
           <header>
             <h2>My hands</h2>
-            <small>Every hand can be verified</small>
+            {agents.size > 0 ? (
+              <label className="db-vs"><input type="checkbox" checked={vsByte} onChange={(e) => setVsByte(e.target.checked)} data-testid="vs-byte" /> Only games vs Byte</label>
+            ) : (
+              <small>Every hand can be verified</small>
+            )}
           </header>
           {player === undefined && <p className="db-note">Loading…</p>}
           {player === null && <p className="db-note">The hand history (indexer API) isn&apos;t reachable. Your money and seats are read straight from Solana.</p>}
@@ -160,14 +170,16 @@ export function Dashboard() {
             </p>
           )}
           <ul ref={listRef}>
-            {player?.recent.slice(page * perPage, (page + 1) * perPage).map((h) => {
+            {hands.slice(page * perPage, (page + 1) * perPage).map((h) => {
               const n = BigInt(h.net);
+              const ai = (h.others ?? []).map((w) => agents.get(w)).filter(Boolean);
               return (
                 <li key={`${h.table}-${h.handNo}`}>
                   <span className={`db-wl ${h.won ? "is-won" : "is-lost"}`}>{h.won ? "W" : "L"}</span>
                   <div>
                     <b>
                       Hand #{h.handNo} · {metaFor(h.table).name}
+                      {ai.length > 0 && <em className="db-ai" title={`Played with ${ai.join(", ")}`}>vs {ai[0]}{ai.length > 1 ? ` +${ai.length - 1}` : ""}</em>}
                     </b>
                     <small>
                       Seat {h.seat + 1} · {h.endReason.replace("_", " ")} · {h.verified ? <i className="is-ok">verified ✓</i> : <i className="is-bad">not verified</i>}
@@ -185,15 +197,15 @@ export function Dashboard() {
               );
             })}
           </ul>
-          {player && player.recent.length > perPage && (
+          {player && hands.length > perPage && (
             <div className="db-pager">
               <button type="button" aria-label="Newer hands" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
                 ‹
               </button>
               <span>
-                {page * perPage + 1}–{Math.min((page + 1) * perPage, player.recent.length)} of {player.recent.length}
+                {page * perPage + 1}–{Math.min((page + 1) * perPage, hands.length)} of {hands.length}
               </span>
-              <button type="button" aria-label="Older hands" disabled={(page + 1) * perPage >= player.recent.length} onClick={() => setPage((p) => p + 1)}>
+              <button type="button" aria-label="Older hands" disabled={(page + 1) * perPage >= hands.length} onClick={() => setPage((p) => p + 1)}>
                 ›
               </button>
             </div>
@@ -353,6 +365,8 @@ const CSS = `
 .db-hands small{display:block;margin-top:2px;font-size:12px;color:rgba(233,221,255,.55)}
 .db-hands i{font-style:normal}
 .db-hands .is-ok{color:#5cf09a}
+.db-ai{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:8px;font-style:normal;font-size:11px;font-weight:700;color:#06240f;background:#5cf09a;vertical-align:1px}
+.db-vs{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:rgba(233,221,255,.7);cursor:pointer}
 .db-hands .is-bad{color:#ff7d8d}
 .db-wl{display:grid;place-items:center;width:34px;height:34px;border-radius:12px;font-size:15px;font-weight:700}
 .db-wl.is-won{color:#140f11;background:linear-gradient(#ffe86a,#f5c400);box-shadow:0 4px 14px rgba(245,196,0,.3)}

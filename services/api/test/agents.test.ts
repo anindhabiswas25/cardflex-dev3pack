@@ -51,6 +51,10 @@ test("agent records come from VERIFIED hands only, and tell humans from bots", (
   const api = apiHandler(store, a);
   assert.equal(api("GET", new URL("http://x/agents/Nova")).status, 200);
   assert.equal(api("GET", new URL("http://x/agents/Nobody")).status, 404);
+  const ws = api("GET", new URL("http://x/agents/wallets")).body as { wallet: string; kind: string; name: string }[];
+  assert.deepEqual(ws.find((w) => w.wallet === AGENT), { wallet: AGENT, kind: "agent", name: "Nova" });
+  assert.deepEqual(ws.find((w) => w.wallet === IMPOSTOR), { wallet: IMPOSTOR, kind: "agent", name: "unverified agent" });
+  assert.deepEqual(ws.find((w) => w.wallet === BOT), { wallet: BOT, kind: "bot", name: "Rook" });
 });
 
 test("without the arena database the agents endpoints don't exist", () => {

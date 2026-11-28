@@ -6,7 +6,7 @@ export type ApiHand = { table: string; handNo: string; endReason: string; winner
 export type ApiHandFull = ApiHand & { record: object; checks: { overall: string; checks: { name: string; status: string; detail: string }[] } };
 export type ApiPlayer = {
   wallet: string; handsPlayed: number; handsWon: number; net: string;
-  recent: { table: string; handNo: string; seat: number; net: string; won: boolean; endReason: string; verified: boolean; cards: number[] }[];
+  recent: { table: string; handNo: string; seat: number; net: string; won: boolean; endReason: string; verified: boolean; cards: number[]; others?: string[] }[];
 };
 
 async function get<T>(path: string): Promise<T | null> {
@@ -36,5 +36,16 @@ export const api = {
   hand: (config: string, handNo: string) => get<ApiHandFull>(`/hands/${config}/${handNo}`),
   health: () => get<{ ok: boolean }>(`/health`),
   agents: () => get<ApiAgentRow[]>(`/agents`),
+  agentWallets: () => get<{ wallet: string; kind: "agent" | "bot"; name: string }[]>(`/agents/wallets`),
   agent: (name: string) => get<ApiAgent>(`/agents/${encodeURIComponent(name)}`),
 };
+
+/**
+ * CF-107: wallet -> AI agent name (house bots excluded), to mark hands played
+ * with Byte. Loaded once per page; empty when the API has no arena records.
+ */
+let agentWalletsP: Promise<Map<string, string>> | null = null;
+export function agentWallets(): Promise<Map<string, string>> {
+  agentWalletsP ??= api.agentWallets().then((ws) => new Map((ws ?? []).filter((w) => w.kind === "agent").map((w) => [w.wallet, w.name])));
+  return agentWalletsP;
+}

@@ -64,6 +64,12 @@ export class AgentRecords {
     return { hands: rows.length, netBoots: boots(net, BigInt(r.boot)), placed: complete ? r.placed : null };
   }
 
+  /**
+   * Which wallets are agents or house bots (public addresses only), so pages
+   * can mark "hands with Byte". An unverified run is "unverified agent".
+   */
+  wallets() { return [...this.kinds().entries()].map(([wallet, k]) => ({ wallet, ...k })); }
+
   /** Every agent, ranked like Byte's board: wins first, then net. */
   list() {
     const by = new Map<string, Run[]>();

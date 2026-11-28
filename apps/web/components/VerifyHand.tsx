@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { PublicKey } from "@solana/web3.js";
 import { dealPositions, handRecordFromHandLog, tableAddresses, type HandRecord, type VerifyReport } from "@card-flex/client-sdk";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { agentWallets, api } from "@/lib/api";
 import { cardArt } from "@/lib/cards";
 import { base } from "@/lib/chain";
 import { CATEGORY_LABEL, END_REASON, short, sol } from "@/lib/format";
@@ -322,7 +322,7 @@ function downloadRecord(rec: HandRecord) {
 }
 const copyRecord = (rec: HandRecord) => navigator.clipboard.writeText(recordJson(rec));
 
-type PickRow = { table: string; handNo: string; endReason: string; verified: boolean; note: string };
+type PickRow = { table: string; handNo: string; endReason: string; verified: boolean; note: string; wallets: string[] };
 const reason = (r: string) => r.replace(/_/g, " ");
 
 /** Recent hands to pick from: the wallet's own (if connected), or any lobby table's. From the indexer API. */
@@ -333,6 +333,9 @@ function HandPicker() {
   const [tab, setTab] = useState<string | null>(null);
   const active = tab && tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const [rows, setRows] = useState<PickRow[] | null | undefined>(undefined);
+  // CF-107: mark hands played with an AI agent (Byte).
+  const [agents, setAgents] = useState<Map<string, string>>(new Map());
+  useEffect(() => { agentWallets().then(setAgents); }, []);
   // Pages, never a scrolling list: as many rows as the screen has room for.
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(5);
@@ -349,8 +352,8 @@ function HandPicker() {
     setPage(0);
     const load: Promise<PickRow[] | null> =
       active === "me"
-        ? api.player(me!, 30).then((p) => p && p.recent.map((h) => ({ table: h.table, handNo: h.handNo, endReason: h.endReason, verified: h.verified, note: `${h.won ? "won" : "net"} ${BigInt(h.net) > 0n ? "+" : ""}${sol(h.net)}` })))
-        : api.tableHands(active, 30).then((hs) => hs && hs.map((h) => ({ table: h.table, handNo: h.handNo, endReason: h.endReason, verified: h.verified, note: `pot ${sol(h.pot)}` })));
+        ? api.player(me!, 30).then((p) => p && p.recent.map((h) => ({ table: h.table, handNo: h.handNo, endReason: h.endReason, verified: h.verified, note: `${h.won ? "won" : "net"} ${BigInt(h.net) > 0n ? "+" : ""}${sol(h.net)}`, wallets: h.others ?? [] })))
+        : api.tableHands(active, 30).then((hs) => hs && hs.map((h) => ({ table: h.table, handNo: h.handNo, endReason: h.endReason, verified: h.verified, note: `pot ${sol(h.pot)}`, wallets: h.seats.map((x) => x.wallet) })));
     load.then((r) => { if (!off) setRows(r); });
     return () => { off = true; };
   }, [active, me]);
@@ -374,6 +377,7 @@ function HandPicker() {
                 <b>Hand #{h.handNo}</b>
                 <span>
                   {metaFor(h.table).name} · {reason(h.endReason)} · <Sol /> {h.note}
+                  {h.wallets.some((w) => agents.has(w)) && <> · <i className="vf-ai">with {h.wallets.map((w) => agents.get(w)).find(Boolean)}</i></>}
                 </span>
                 <em>{h.verified ? "✓ verified" : "check"} →</em>
               </Link>
@@ -469,6 +473,7 @@ const CSS = `
 .vf-tabs button.is-on{background:#ffe800;border-color:#ffe800;color:#140f11}
 .vf-pick-note{padding:12px 4px;font-size:13.5px;color:rgba(233,221,255,.6)}
 .vf-pick-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.vf-ai{font-style:normal;font-weight:600;color:#5cf09a}
 .vf-pick-list a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:9px 14px;border-radius:15px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);color:#fff !important;transition:border-color .2s,background .2s}
 .vf-pick-list a:hover{border-color:rgba(255,214,102,.45);background:rgba(255,214,102,.06)}
 .vf-pick-list b{font-size:14px;font-weight:600}

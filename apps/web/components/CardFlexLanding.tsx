@@ -656,6 +656,7 @@ function FinalScene({ leaving, under }: { leaving: boolean; under: boolean }) {
           <span className="hc-explore-dot">▶</span>
           Play now
         </Link>
+        <Link href="/arena" className="hc-vs-byte">or play against Byte, the AI →</Link>
       </div>
     </div>
   );
@@ -1017,6 +1018,8 @@ const CSS = `
 .hc-final-text p{animation-delay:.46s}
 .hc-play{margin-top:calc(34px * var(--k));width:calc(166px * var(--k));animation-delay:.52s !important;text-decoration:none}
 .hc-stage a.hc-play{color:#140f11}
+.hc-vs-byte{display:block;margin-top:calc(14px * var(--k));font-size:calc(14px * var(--k));font-weight:600;color:#ffd76a !important;text-decoration:none;animation:inherit}
+.hc-vs-byte:hover{text-decoration:underline}
 .hc-play .hc-explore-dot{font-size:calc(12px * var(--k));padding-left:2px}
 @keyframes hc-table{from{opacity:0;transform:translateY(140px)}to{opacity:1;transform:none}}
 @keyframes hc-lady{from{opacity:0;transform:translateY(70px) scale(.96)}to{opacity:1;transform:none}}
