@@ -76,9 +76,12 @@ export function arenaHandler(arena: Arena) {
     if (m === "POST" && p === "/v1/act") {
       const run = auth(req);
       const b = await readBody(req);
-      const seq = b.expectedSeq === undefined || b.expectedSeq === null || b.expectedSeq === "" ? undefined : Number(b.expectedSeq);
+      // Optional for Byte (a human on its button pad has no turnSeq): missing,
+      // empty or an unfilled "{{expectedSeq}}" placeholder = no stale check.
+      const rawSeq = b.expectedSeq;
+      const seq = rawSeq === undefined || rawSeq === null || rawSeq === "" || (typeof rawSeq === "string" && rawSeq.includes("{{")) ? undefined : Number(rawSeq);
       if (seq !== undefined && !Number.isInteger(seq)) throw new ArenaError(400, "expectedSeq must be the integer turnSeq from the state");
-      return { status: 200, body: await arena.act(run.run_id, String(b.move ?? ""), b.size === undefined ? undefined : String(b.size), seq) };
+      return { status: 200, body: await arena.act(run.run_id, String(b.move ?? ""), b.size === undefined || (typeof b.size === "string" && b.size.includes("{{")) ? undefined : String(b.size), seq) };
     }
     if (m === "POST" && p === "/v1/leave") {
       const run = auth(req);

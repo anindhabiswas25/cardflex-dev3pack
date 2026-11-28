@@ -4,7 +4,9 @@ import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, decodeAccount, discriminatorOf, rules, sizeOf, type SeatLedger, type TableConfig, type TableRuntime } from "@card-flex/client-sdk";
 import { Arena } from "../src/arena.ts";
 import { Store } from "../src/store.ts";
-import { startServer } from "../src/server.ts";
+import { arenaHandler, startServer } from "../src/server.ts";
+import { Readable } from "node:stream";
+import type { IncomingMessage } from "node:http";
 import type { Chain, HandLogView } from "../src/chain.ts";
 
 const BOOT = 1_000_000n;
@@ -357,4 +359,22 @@ test("public records mirror run completion without exposing credentials", async 
   assert.equal(db.prepare("SELECT status FROM records.runs").get()?.status, "finished");
   assert.throws(() => db.prepare("SELECT api_key_hash FROM records.runs"));
   assert.throws(() => db.prepare("SELECT * FROM records.run_keys"));
+});
+
+test("HTTP: the start response carries the state at the top level; an unfilled {{expectedSeq}} is no stale check, a wrong one is refused", async () => {
+  const { arena } = setup();
+  const h = arenaHandler(arena);
+  const req = (method: string, body: unknown, key?: string) => Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
+    method, headers: key ? { authorization: `Bearer ${key}` } : {}, socket: { remoteAddress: "127.0.0.1" },
+  }) as unknown as IncomingMessage;
+  const start = await h(req("POST", { callsign: "Byte", world: "", hands: 5, agents: 2, bots: 0 }), new URL("http://x/v1/runs"));
+  const b = start.body as Record<string, unknown>;
+  assert.equal(start.status, 200);
+  assert.ok(typeof b.world === "string" && b.world, "world at the top level (Byte's multi.worldId)");
+  assert.ok(Array.isArray(b.players) && typeof b.status === "string" && typeof b.worldStatus === "string");
+  assert.equal((b.state as { world: string }).world, b.world, "nested state kept");
+  const key = String(b.apiKey);
+  const ok = await h(req("POST", { move: "see", expectedSeq: "{{expectedSeq}}" }, key), new URL("http://x/v1/act"));
+  assert.equal(ok.status, 200, "unfilled placeholder accepted");
+  await assert.rejects(h(req("POST", { move: "see", expectedSeq: "abc" }, key), new URL("http://x/v1/act")), /expectedSeq must be the integer/);
 });

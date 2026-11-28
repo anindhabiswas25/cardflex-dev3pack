@@ -12,6 +12,8 @@ Reading the state: `yourTurn` and `legalMoves` say what you may do now; always p
 
 What to narrate: welcoming the people who sit down, reading their betting, your bluffs (without naming cards), the reveal of every `lastHand` and that it verified on Solana.
 
+Idle: no call for 300 s (90 s if you never called after start) and you leave; your stack is paid out.
+
 ```json
 {
   "name": "Card Flex: Human vs Byte",
@@ -45,7 +47,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
     "actions": [
       {
         "name": "see",
-        "description": "Look at your three cards. Doesn't use your turn; after it you bet 2x instead of 1x.",
+        "description": "Look at your cards (free; then you bet 2x).",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -54,14 +56,14 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
         },
         "params": {
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         }
       },
       {
         "name": "chaal",
-        "description": "Bet: single = the minimum (1x stake blind, 2x seen), double = twice that.",
+        "description": "Bet: single = minimum, double = twice that.",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -79,15 +81,15 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
             "required": true
           },
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         },
         "decision": true
       },
       {
         "name": "pack",
-        "description": "Fold: leave this hand, lose what you bet.",
+        "description": "Fold this hand.",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -96,15 +98,15 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
         },
         "params": {
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         },
         "decision": true
       },
       {
         "name": "show",
-        "description": "Only with 2 players left: pay a bet, both hands are compared, best wins the pot.",
+        "description": "2 players left: pay a bet, best hand wins.",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -113,15 +115,15 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
         },
         "params": {
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         },
         "decision": true
       },
       {
         "name": "side_show",
-        "description": "Seen only, 3+ players: ask the previous player to compare privately; the weaker hand packs.",
+        "description": "Compare privately with the previous player.",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -130,15 +132,15 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
         },
         "params": {
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         },
         "decision": true
       },
       {
         "name": "answer_side_show",
-        "description": "Someone asked you for a Side Show (sideShowRequest): accept to compare, decline to keep playing.",
+        "description": "Accept or decline a Side Show request.",
         "method": "POST",
         "path": "/v1/act",
         "body": {
@@ -155,21 +157,21 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
             "required": true
           },
           "expectedSeq": {
-            "type": "integer",
-            "required": true
+            "type": "int",
+            "required": false
           }
         },
         "decision": true
       },
       {
         "name": "wait",
-        "description": "Not your turn: wait (up to ~9 s) for the table to move.",
+        "description": "Not your turn: wait for the table.",
         "method": "POST",
         "path": "/v1/wait"
       },
       {
         "name": "leave",
-        "description": "Leave the table now and cash out your stack. Then use wait until status is finished (the payout lands).",
+        "description": "Leave and cash out (then wait until finished).",
         "method": "POST",
         "path": "/v1/leave"
       }
@@ -216,7 +218,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
             "type": "int",
             "label": "hands",
             "min": 3,
-            "max": 20,
+            "max": 15,
             "default": 10
           },
           {
