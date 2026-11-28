@@ -34,3 +34,7 @@ Card_Flex_MagicBlock_Implementation_Research_v*.md
 # Coding-agent guides (AGENTS.md, CLAUDE.md): kept locally, not published
 AGENTS.md
 CLAUDE.md
+
+# Python bytecode
+__pycache__/
+*.pyc
