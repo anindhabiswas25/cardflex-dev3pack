@@ -60,3 +60,31 @@ export function boardFor(table: string): "amethyst" | "emerald" | "ruby" {
   for (const ch of table) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return (["amethyst", "emerald", "ruby"] as const)[h % 3];
 }
+
+/** Who sits where at a table that hosts a live arena world (agents and bots by seat). */
+export type TableArena = { world: string; mode: "arena" | "human"; seats: Map<number, { name: string; kind: FeedPlayer["kind"] }> };
+
+/**
+ * CF-105: the arena world (if any) live at this table, for the table page's
+ * AI tags, "thinking…" and the stream link. Polls the public world list, then
+ * that world's feed (table fields only). `null` = not an arena table now.
+ */
+export function useTableArena(table: string | null): TableArena | null {
+  const [world, setWorld] = useState<{ id: string; mode: "arena" | "human" } | null>(null);
+  useEffect(() => {
+    if (!table) return;
+    let off = false;
+    const tick = async () => {
+      const w = await fetchWorlds();
+      if (off || !w) return;
+      const hit = w.live.find((x) => x.table === table);
+      setWorld((cur) => (hit ? (cur?.id === hit.world ? cur : { id: hit.world, mode: hit.mode }) : null));
+    };
+    tick();
+    const id = setInterval(tick, 5_000);
+    return () => { off = true; clearInterval(id); };
+  }, [table]);
+  const feed = useFeed(world?.id ?? null, 2_000);
+  if (!world || !feed || feed.world !== world.id) return null;
+  return { world: world.id, mode: world.mode, seats: new Map(feed.players.map((p) => [p.seat, { name: p.name, kind: p.kind }])) };
+}

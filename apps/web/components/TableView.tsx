@@ -10,6 +10,7 @@ import { useTee } from "@/lib/tee";
 import { readSettings } from "@/lib/settings";
 import { play } from "@/lib/sound";
 import { useTable } from "@/lib/useTable";
+import { useTableArena } from "@/lib/arena";
 import { useWallet } from "@/lib/wallet";
 import { Sol } from "./Sol";
 import { BoardTable } from "./BoardTable";
@@ -18,6 +19,7 @@ import { BoardTable } from "./BoardTable";
 export function TableView({ tableId }: { tableId: string }) {
   const t = useTable(tableId);
   const { wallet, balance } = useWallet();
+  const arena = useTableArena(tableId); // CF-105: agents and bots at an arena table
   const tee = useTee();
   const meta = metaFor(tableId);
   const [pickSeat, setPickSeat] = useState<number | null>(null);
@@ -90,6 +92,7 @@ export function TableView({ tableId }: { tableId: string }) {
         setPickSeat={setPickSeat}
         wallet={!!wallet}
         balance={balance}
+        arena={arena}
       />
   );
 }

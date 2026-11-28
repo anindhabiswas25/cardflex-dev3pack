@@ -16,6 +16,7 @@ import { CATEGORY_LABEL, END_REASON, hashIndex, short, sol } from "@/lib/format"
 import type { Board } from "@/lib/lobby";
 import type { useTee } from "@/lib/tee";
 import type { SeatView } from "@/lib/useTable";
+import type { TableArena } from "@/lib/arena";
 
 // Seat spots in % of the scene (spot 0 = you, drawn in your own area below).
 const SPOTS = [
@@ -69,6 +70,8 @@ type Props = {
   setPickSeat: (s: number | null) => void;
   wallet: boolean;
   balance: bigint | null;
+  /** CF-105: the live arena world at this table (agents' and bots' seats), if any. */
+  arena?: TableArena | null;
 };
 
 export function BoardTable(p: Props) {
@@ -175,6 +178,12 @@ export function BoardTable(p: Props) {
           ← Boards
         </Link>
         <span className="tb-pill tb-name">{name}</span>
+        {p.arena && (
+          <>
+            <span className="tb-pill is-ok" data-testid="arena-banner">🎙 {p.arena.mode === "human" ? "Human vs Byte" : "Arena"} · AI agents narrating live</span>
+            <Link href={`/watch/world/${p.arena.world}`} className="tb-pill" target="_blank">Watch stream ↗</Link>
+          </>
+        )}
         <span className="tb-pill">
           Boot <Sol /> {sol(rt?.boot || (t.snap ? t.snap.cfg.min_buy_in / 40n : 0n))}
         </span>
@@ -238,6 +247,7 @@ export function BoardTable(p: Props) {
               spot={SPOTS[spotOf(s.seat)]}
               avatar={s.wallet ? avatars.get(s.wallet) : undefined}
               turn={t.toAct === s.seat}
+              who={s.wallet ? p.arena?.seats.get(s.seat) : undefined}
               progress={progress}
               back={back}
               cardsOut={cardsOut}
@@ -543,7 +553,8 @@ export function BoardTable(p: Props) {
   );
 }
 
-function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onPick, cardsOut, handKey, dealDelay }: {
+function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onPick, cardsOut, handKey, dealDelay, who }: {
+  who?: { name: string; kind: "agent" | "bot" | "human" };
   s: SeatView; spot: { x: number; y: number }; avatar?: number; turn: boolean; progress: number; back: string; selectable: boolean; selected: boolean; onPick: () => void;
   cardsOut: boolean; handKey: string; dealDelay: (k: number) => number;
 }) {
@@ -562,8 +573,11 @@ function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onP
   return (
     <div className={`tb-seat ${right ? "is-right" : ""}`} style={style} data-testid={`seat-${s.seat}`}>
       <span className="tb-name">
-        {s.you ? "You" : short(s.wallet)}
+        {s.you ? "You" : who && who.kind !== "human" ? who.name : short(s.wallet)}
+        {who?.kind === "agent" && <em className="tb-ai" data-testid={`ai-${s.seat}`}>AI</em>}
+        {who?.kind === "bot" && <em className="tb-ai is-bot">BOT</em>}
         {s.leaving ? " · leaving" : ""}
+        {turn && who?.kind === "agent" && <small className="tb-thinking"> thinking…</small>}
       </span>
       <div className="tb-seat-row">
         <div className={`tb-ring ${turn ? "is-turn" : ""} ${s.status === "packed" ? "is-packed" : ""} ${s.winner ? "is-winner" : ""}`} style={{ "--t": progress } as React.CSSProperties}>
@@ -637,6 +651,10 @@ a.tb-pill,button.tb-pill{cursor:pointer}
 /* seats */
 .tb-seat{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;z-index:4}
 .tb-name{font-size:13px;font-weight:600;color:#f3e8ff;text-shadow:0 2px 8px rgba(0,0,0,.8);white-space:nowrap}
+.tb-ai{margin-left:5px;padding:1px 6px;border-radius:6px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.5px;color:#06240f;background:#5cf09a;vertical-align:1px}
+.tb-ai.is-bot{color:#e9ddff;background:rgba(255,255,255,.16)}
+.tb-thinking{font-weight:500;font-size:11.5px;color:#ffd76a;animation:tb-think 1.2s ease-in-out infinite}
+@keyframes tb-think{50%{opacity:.35}}
 .tb-seat-row{display:flex;align-items:center;gap:6px}
 .tb-seat.is-right .tb-seat-row{flex-direction:row-reverse}
 .tb-ring{position:relative;flex:none;border-radius:50%;padding:3px;background:conic-gradient(var(--accent) calc(var(--t,1) * 360deg),rgba(255,255,255,.12) 0);box-shadow:0 8px 20px rgba(0,0,0,.5)}
