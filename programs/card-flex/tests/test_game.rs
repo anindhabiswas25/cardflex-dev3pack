@@ -1023,7 +1023,7 @@ fn table_turn_timer() {
     rt.try_serialize(&mut d).unwrap();
     acc.data[..d.len()].copy_from_slice(&d);
     t.svm.set_account(t.runtime, acc).unwrap();
-    for bad in [1u16, 24, 121, 600] {
+    for bad in [1u16, 24, 181, 600] {
         let e = set_turn(&mut t, &auth, bad).unwrap_err();
         assert!(e.contains("BadTurnSecs"), "{bad}: {e}");
     }
@@ -1035,7 +1035,7 @@ fn table_turn_timer() {
     assert_eq!(t.runtime().turn_secs(), 75);
     set_turn(&mut t, &auth, 0).unwrap();
     assert_eq!(t.runtime().turn_secs(), TURN_SECS, "0 = default");
-    set_turn(&mut t, &auth, 120).unwrap();
+    set_turn(&mut t, &auth, 180).unwrap();
     set_turn(&mut t, &auth, 25).unwrap();
     set_turn(&mut t, &auth, 75).unwrap();
 

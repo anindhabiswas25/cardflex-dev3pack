@@ -3,14 +3,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { PublicKey } from "@solana/web3.js";
 
-export type PoolMode = "arena" | "human";
+export type PoolMode = "arena";
 
 export class ArenaPool {
   private db: DatabaseSync;
   constructor(path: string, readOnly = true) {
     this.db = new DatabaseSync(path, { readOnly });
     this.db.exec("PRAGMA busy_timeout = 5000");
-    if (!readOnly) this.db.exec("CREATE TABLE IF NOT EXISTS pool (address TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('arena','human')))");
+    if (!readOnly) this.db.exec("CREATE TABLE IF NOT EXISTS pool (address TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('arena')))");
   }
 
   list() {

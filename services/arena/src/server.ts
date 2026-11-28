@@ -84,7 +84,7 @@ export function arenaHandler(arena: Arena) {
       const agentKey = String(req.headers["x-agent-key"] ?? b.agentKey ?? "").trim() || undefined;
       if (!allow(`start:${clientIp(req)}`)) throw new ArenaError(429, "too many starts");
       const mode = b.mode === undefined || b.mode === "" ? undefined : b.mode;
-      if (mode !== undefined && !isMode(mode)) throw new ArenaError(400, 'mode must be "arena" or "human"');
+      if (mode !== undefined && !isMode(mode)) throw new ArenaError(400, 'mode must be "arena"');
       const r = await arena.open({
         callsign: String(b.callsign ?? b.agentName ?? ""), startKey: b.startKey === undefined ? undefined : String(b.startKey), agentKey, world: b.world === undefined ? "" : String(b.world),
         hands: b.hands as number, agents: b.agents as number, bots: b.bots as number, mode,

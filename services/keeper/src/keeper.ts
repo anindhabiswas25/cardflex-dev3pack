@@ -5,7 +5,7 @@
 import { Connection, Keypair, PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import {
   DELEGATION_PROGRAM_ID, abortLostHand, applyTopUp, confirmByPolling, isProgramError, cancelHand, joinSeat, PHASE, cancelSalts, commitHand, dealHand, decodeRuntime, decodeTableConfig, delegationRecordPda, nextHand, requestShuffle,
-  endSession, sessionCommits, revealHand, sideShowView, sizeOf, startHand, cashOut, decodeLedger, syncHand, tableAddresses, timeoutTurn, type TableRuntime,
+  endSession, sessionCommits, revealHand, sideShowView, sizeOf, startHand, cashOut, decodeLedger, syncHand, tableAddresses, timeoutTurn, turnSecs, type TableRuntime,
 } from "@card-flex/client-sdk";
 import { indexHand } from "@card-flex/api/indexer";
 import type { Store } from "@card-flex/api/store";
@@ -224,7 +224,10 @@ export class Keeper {
 
     if (snap?.lamports !== undefined) st.headroom = snap.lamports - (this.rentOfRuntime ??= await this.o.base.getMinimumBalanceForRentExemption(RUNTIME_LEN));
     st.sessionCommits = sessionCommits(rt);
-    const stuck = inProgress(rt) && Date.now() - st.progressAt >= (this.o.stuckSecs ?? 120) * 1000;
+    // A normal turn can last the table's own timer (ADR 0008: up to 180 s), so
+    // "no progress" only counts as stuck after that turn plus a margin.
+    const stuckMs = Math.max(this.o.stuckSecs ?? 120, turnSecs(rt) + 30) * 1000;
+    const stuck = inProgress(rt) && Date.now() - st.progressAt >= stuckMs;
     const waitingSeats = rt.phase === PHASE.IDLE ? await this.waitingSeats(config, rt, st).catch(() => []) : [];
     const topUpSeats = rt.phase === PHASE.IDLE ? await this.topUpSeats(config, rt, st).catch(() => []) : [];
     const step = decide(rt, {

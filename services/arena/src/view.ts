@@ -157,6 +157,8 @@ export type StateInput = {
   lastHand: LastHand | null;
   /** The agent's own last move and whether it was applied (kept until the next one). */
   lastMove?: { move: string; result: "applied" | "refused"; reason?: string } | null;
+  /** Set while the world is still filling up (worldStatus "waiting"). */
+  waiting?: { agents: { name: string; seat: number }[]; agentsWanted: number; bots: number; startsInSeconds: number };
   error?: string;
 };
 
@@ -169,8 +171,6 @@ function phaseName(rt: TableRuntime | null): string {
     default: return "hand_over";
   }
 }
-
-const NARRATION_RULE_HUMAN = "Humans play at this table and can hear the stream: never name your cards or say how strong your hand is until the hand is over. For reveals, narrate only lastHand.shown from a verified hand. Talk about reads, pressure and bluffs.";
 
 /** The full state JSON one run gets (Byte shows it to the agent as is). */
 export function buildState(i: StateInput) {
@@ -186,7 +186,13 @@ export function buildState(i: StateInput) {
   const occupied = rt ? [0, 1, 2, 3, 4, 5].filter((s) => bit(rt.occupied, s)) : [];
   const stackOf = (s: number) => (h && h.seats[s]?.dealt ? h.seats[s].stack : rt!.stacks[s]);
   const order = [...occupied].sort((a, b) => Number(stackOf(b) - stackOf(a)));
-  const players = occupied.map((s) => {
+  // While the world fills up nobody is seated yet: list the agents who joined,
+  // so Byte's roster isn't empty and each agent sees it isn't alone.
+  const waitingRows = i.waiting ? i.waiting.agents.map((a, k) => ({
+    name: a.name, seat: a.seat, kind: "agent" as SeatInfo["kind"], stackBoots: boots(BigInt(run.deposit), boot),
+    inHand: false, blind: false, packed: false, toAct: false, rank: k + 1, isYou: a.name === run.callsign && a.seat === seat, finished: false,
+  })) : null;
+  const players = waitingRows ?? occupied.map((s) => {
     const info = i.seatInfo(s);
     return {
       name: info.name, seat: s, kind: info.kind, stackBoots: boots(stackOf(s), boot),
@@ -229,7 +235,11 @@ export function buildState(i: StateInput) {
     lastActions: i.log && rt && i.log.handNo === rt.hand_no ? describeActions(i.log.actions, nameOf) : [],
     lastHand: i.lastHand,
     lastMove: i.lastMove ?? null,
-    ...(world.mode === "human" ? { narrationRule: NARRATION_RULE_HUMAN } : {}),
+    ...(i.waiting ? { waiting: {
+      agentsIn: i.waiting.agents.length, agentsWanted: i.waiting.agentsWanted, houseBots: i.waiting.bots,
+      startsInSeconds: i.waiting.startsInSeconds,
+      message: `The game hasn't started: ${i.waiting.agents.length} of ${i.waiting.agentsWanted} agents are in. It starts when all are in, or in ${i.waiting.startsInSeconds} s with whoever is here plus the house bots. Call wait until then; do not leave.`,
+    } } : {}),
     result: finished
       ? { placed: run.placed, netBoots: boots(BigInt(run.final_stack ?? run.deposit) - deposit, boot), stackBoots: boots(BigInt(run.final_stack ?? "0"), boot), handsPlayed: run.hands_played, won: run.placed === 1, endReason: run.end_reason }
       : null,
@@ -238,7 +248,7 @@ export function buildState(i: StateInput) {
 }
 
 export type AgentState = ReturnType<typeof buildState>;
-export const isMode = (m: unknown): m is Mode => m === "arena" || m === "human";
+export const isMode = (m: unknown): m is Mode => m === "arena";
 
 // ---------------- public spectator feed (CF-097, ADR 0008 §3) ----------------
 
@@ -283,6 +293,8 @@ export function buildFeed(i: FeedInput) {
         name: info.name, kind: info.kind, seat: s, stackBoots: boots(stackOf(s), boot), rank: order.indexOf(s) + 1,
         inHand: !!h?.seats[s]?.dealt, blind: !!h?.seats[s]?.dealt && !h.seats[s].seen, packed: !!h?.seats[s]?.dealt && !h.seats[s].active,
         toAct: toAct === s, leaving: !!rt && bit(rt.leaving, s),
+        // Chips this seat put in the pot this hand (public: the move log has every bet).
+        betBoots: h?.seats[s]?.dealt ? boots(h.seats[s].contributed, boot) : 0,
       };
     }),
     lastActions: i.log && rt && i.log.handNo === rt.hand_no ? describeActions(i.log.actions, (s) => i.seatInfo(s).name, 12) : [],

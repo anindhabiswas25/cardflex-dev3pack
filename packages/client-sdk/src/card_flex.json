@@ -5466,7 +5466,7 @@
     {
       "code": 6065,
       "name": "BadTurnSecs",
-      "msg": "turn timer must be 0 (default 25 s) or 25 to 120 seconds"
+      "msg": "turn timer must be 0 (default 25 s) or 25 to 180 seconds"
     }
   ],
   "types": [

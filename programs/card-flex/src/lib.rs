@@ -2904,6 +2904,6 @@ pub enum CardFlexError {
     SessionNotOver,
     #[msg("the session's free commits are used: only closing (or the authority) may commit")]
     FreeCommitsUsed,
-    #[msg("turn timer must be 0 (default 25 s) or 25 to 120 seconds")]
+    #[msg("turn timer must be 0 (default 25 s) or 25 to 180 seconds")]
     BadTurnSecs,
 }

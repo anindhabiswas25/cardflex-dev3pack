@@ -9,7 +9,7 @@ logs. A simulator run can exercise the same checks locally.
 1. Follow ADR 0008 and the program upgrade runbook. Obtain the timer sign-off,
    drain and close live tables with the old program, run the public default
    build upgrade, migrate, reopen and repair. Run the applicable Devnet gates.
-2. Open dedicated tables, name the keeper, set 75-second turns and include
+2. Open dedicated tables, name the keeper, set 159-second turns (Byte narrates in full before a decision move; 75 s timed it out, 2026-11-28) and include
    the tables in the existing keeper's configuration. Give the gateway and
    house bots separate Devnet faucet wallets. Retain the operator, keeper
    and deployer keys with their existing owners.
@@ -18,7 +18,6 @@ logs. A simulator run can exercise the same checks locally.
 
 ```bash
 pnpm admin -- arena pool add "$AGENT_TABLE" arena
-pnpm admin -- arena pool add "$HUMAN_TABLE" human
 pnpm admin -- arena pool list
 pnpm admin -- arena pool retire "$AGENT_TABLE"
 ```
@@ -79,7 +78,6 @@ the agent are separate operator actions.
 ```bash
 (umask 077; node scripts/byte-document.mjs arena "$PUBLIC_GATEWAY" > ~/card-flex-arena.md)
 node scripts/byte-document.mjs arena "$PUBLIC_GATEWAY" --preview
-node scripts/byte-document.mjs human "$PUBLIC_GATEWAY" --preview
 ```
 
 Save the reviewed Arena document as a private game and run it on Byte.

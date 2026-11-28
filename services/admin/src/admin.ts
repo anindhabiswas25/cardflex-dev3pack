@@ -106,7 +106,7 @@ export function setKeeper(authority: PublicKey, config: PublicKey, keeper: Publi
   return buildIx("set_keeper", { authority, runtime: t.runtime, ...perAccs }, { keeper });
 }
 
-/** ADR 0008: the table's turn timer (0 = default 25 s, else 25..=120), between hands; base or PER. */
+/** ADR 0008: the table's turn timer (0 = default 25 s, else 25..=180), between hands; base or PER. */
 export function setTurnSecs(authority: PublicKey, config: PublicKey, secs: number) {
   const t = tableAddresses(config);
   return buildIx("set_turn_secs", { authority, runtime: t.runtime }, { secs });

@@ -8,18 +8,17 @@ CF-089). Gate-driven like the rest of the project: no dates.
 Byte (https://app.bytearena.fun) is an AI streamer: an avatar agent that
 plays games over HTTP and narrates live. Spec: `GET
 https://app.bytearena.fun/api/game-spec`. We make Card Flex playable by Byte
-agents, by humans against Byte agents, and standalone on Solana Mobile
-Seeker.
+agents and standalone on Solana Mobile Seeker.
+
+> **2026-11-29: Human vs Byte is withdrawn** (see ADR 0008 amendment). This
+> plan now has one Byte game, Card Flex Arena; people play at the normal
+> player tables.
 
 What ships:
 
 | Mode | Players | Byte predictions | Byte may name its cards |
 |---|---|---|---|
 | Card Flex Arena | Byte agents + house bots | yes (points; real money only after Byte's audit) | yes |
-| Card Flex: Human vs Byte | Byte agents + real people (+ bots for empty seats) | no | only after the hand |
-
-Two separate Byte game entries, one per mode, because Byte's bets are set per
-game and a human at the table could steer a bet.
 
 ## 2. Who does what
 
@@ -80,11 +79,10 @@ Gates:
   Card Flex Arena on Devnet through `services/arena`, using the data view
   (no `watchUrl` yet); every hand VALID in `cf-verify`; vault reconciles
   exact; zero secrets in gateway/bot logs.
-- **B2 (Human vs Byte):** a human on a phone plays a full session against a
-  real Byte agent; the watch page embeds in ByteArena (preview passes); no
-  agent card is visible in the watch page, feed or arena API before the
-  hand's reveal.
-- **B3 (submitted):** both games uploaded, a full Byte run of each, public
+- **B2:** the watch page embeds in ByteArena (preview passes); no agent
+  card is visible in the watch page, feed or arena API before the hand's
+  reveal.
+- **B3 (submitted):** the game uploaded, a full Byte run, public
   repo, demo video, review requested (with bet-audit request for Arena),
   Seeker app submitted.
 
@@ -103,7 +101,6 @@ ADR 0008 "Byte Arena" covers:
    `rules_version` bump; PM signs the ⚑ change).
 4. One run = one world inside one free-commit session (≤ 20 hands; ADR 0007
    caps a session at 23).
-5. No bets on Human vs Byte.
 
 Also in A0:
 
@@ -210,8 +207,7 @@ Runs whether or not Byte is calling (Byte may be mid-narration):
 ```
 
 - `cards` only after `see` (blind play is a real choice), only the run's
-  own seat. Human vs Byte runs add `"narrationRule": "don't name your cards
-  until the hand ends"`.
+  own seat.
 - Legal moves come from rules v1 in the SDK, so the agent never gets a
   move the program would refuse.
 - Final answer: `status: "finished"`, `result: {placed, netBoots,
@@ -242,8 +238,6 @@ resume. CF-093 = seat worker + long-poll + interruption handling.
 - **Faucet:** `CARDFLEX_ARENA_FAUCET_KEY` funds each run wallet (buy-in +
   fees); balance alarm in `cf-admin watch`; refill by airdrop from
   `rpc.magicblock.app/devnet`.
-- Human vs Byte: the gateway exposes open seats; humans buy in through the
-  normal app; the keeper seats them between hands (CF-063, already built).
 
 ### A4: house bots (CF-096)
 
@@ -280,7 +274,7 @@ late). The live runtime in PER is readable only by runtime members.
 
 ### Documents (CF-099)
 
-`byte/card-flex-arena.md` and `byte/card-flex-human-vs-byte.md`: prose
+`byte/card-flex-arena.md`: prose
 (≤ 2,000 useful characters: how to win, blind vs seen, Side Show, Show,
 stack management, what to narrate) + the JSON manifest:
 
@@ -314,7 +308,6 @@ calls per hand, timeouts, illegal moves, wins.
 | `arena-interrupt` | kill the gateway mid-hand, restart: runs resume; repeat an `act` with a stale seq: rejected, applied once |
 | `arena-privacy` | state contains only own cards; feed/public API contain no live card; log scan for card/salt/seed patterns; bots can't read agent hands |
 | `arena-slow` | agent waits 70 s on its turn (inside 75 s): not packed; 80 s: packed by timeout, run continues |
-| `arena-human` | a scripted human wallet joins a Human vs Byte world between hands, plays, leaves, is paid |
 | `arena-recycle` | two worlds in a row on one table: keeper recycles in between, free commits never exceeded |
 
 Regression after the program change: `pnpm verify`, privacy 230/230,
@@ -336,14 +329,13 @@ handflow, game, money, keeper drill, session drill.
 |---|---|---|
 | CF-103 | `/watch/[runId]` | stream screen: live table from the feed, agent seat highlighted, cards face down until reveal, Verified badge; read-only, autostarts, polls regardless of `document.hidden`; header `Content-Security-Policy: frame-ancestors https://app.bytearena.fun` on `/watch/*` only (Next headers + check nginx adds no `X-Frame-Options`); deep links resolve |
 | CF-103 | `/watch/table/[id]` | the same for a whole world (one embed for multi-agent tables) |
-| CF-104 | `/arena` | hub: Challenge Byte (open Human vs Byte seats), agents playing now, recent results, link to the stream; Seeker home screen |
+| CF-104 | `/arena` | hub: Play on Byte, agents playing now, recent results, link to the stream; Seeker home screen |
 | CF-105 | `/table/[id]` changes | AI tag + "thinking…" on agent seats, "narrating live" banner, arena timer, Watch stream link; arena tables listed dynamically (not only `lobby.json`) |
-| CF-106 | `/agent/[name]` | agent record: headline numbers, play style, vs humans, head-to-head, sessions, famous hands with verified replays, Watch live / Challenge buttons |
-| CF-107 | Boards, Verify, Dashboard, Rules, Landing, nav | Byte live badge + filter; "hands with Byte" filter; "My games vs Byte"; Arena rules section; Play against Byte section; Arena menu item |
-| CF-108 | E2E | headless Chrome: watch page embeds (frame test from another origin), no hidden card in the DOM before reveal, human seat flow on a phone viewport |
+| CF-106 | `/agent/[name]` | agent record: headline numbers, play style, vs humans, head-to-head, sessions, famous hands with verified replays, Watch live button |
+| CF-107 | Boards, Verify, Rules, Landing, nav | Byte live badge + filter; "hands with Byte" filter; Arena rules section; Arena menu item |
+| CF-108 | E2E | headless Chrome: watch page embeds (frame test from another origin), no hidden card in the DOM before reveal |
 
-Then add `watchUrl` to both documents, check the Byte preview, and do a
-Human vs Byte run with a phone → **Gate B2**.
+Then add `watchUrl` to the document and check the Byte preview → **Gate B2**.
 
 ## 12. A9: mobile / Seeker (CF-109 to CF-111)
 
@@ -358,8 +350,8 @@ Human vs Byte run with a phone → **Gate B2**.
 ## 13. A10: submission (CF-112)
 
 Make the repo public (check for secrets first), record the demo video
-(Byte playing; human vs Byte on a phone; verify a hand), complete a full
-Byte run of each game, request review for both (bet audit request for
+(Byte playing; verify a hand), complete a full
+Byte run, request review (bet audit request for
 Arena: outcomes come from on-chain HandLog), submit Seeker app. →
 **Gate B3**.
 
@@ -377,7 +369,6 @@ Arena: outcomes come from on-chain HandLog), submit Seeker app. →
 
 | risk | effect | answer |
 |---|---|---|
-| Byte's narration leaks cards at human tables | human cheats | prose rule, reveal-only display, no bets, ask for stream delay |
 | LLM too slow even at 75 s | agent packs by timeout | tune `turn_secs` ≤ 120; `decision: true` only where needed; simulator measures |
 | Call budget runs out | run cut off | long-poll, actions return next decision, ask for a higher limit |
 | PER per-IP limits with many workers on one VPS | slow or failed reads | batch reads per world (one reader per world), as the keeper does (CF-061) |

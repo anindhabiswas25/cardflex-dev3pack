@@ -3,14 +3,14 @@
 // optional preview calls Byte's parser without publishing or starting a game.
 import { readFileSync } from "node:fs";
 const [mode, endpoint, action] = process.argv.slice(2);
-if (!["arena", "human"].includes(mode) || !endpoint || (action && action !== "--preview")) {
-  throw new Error("usage: byte-document <arena|human> <public HTTPS gateway URL> [--preview]");
+if (mode !== "arena" || !endpoint || (action && action !== "--preview")) {
+  throw new Error("usage: byte-document arena <public HTTPS gateway URL> [--preview]");
 }
 const url = new URL(endpoint);
 if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
   throw new Error("use the public HTTPS gateway URL without credentials, query or fragment");
 }
-const file = mode === "human" ? "card-flex-human-vs-byte.md" : "card-flex-arena.md";
+const file = "card-flex-arena.md";
 const source = readFileSync(new URL("../byte/" + file, import.meta.url), "utf8");
 const prefix = url.pathname.replace(/\/$/, "");
 // The operator start key (the gateway's ARENA_START_KEY) marks this game's runs as

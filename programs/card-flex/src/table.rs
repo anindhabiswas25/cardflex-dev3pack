@@ -49,7 +49,7 @@ pub const MAX_BUY_IN_BOOTS: u64 = 200;
 pub const TURN_SECS: i64 = 25;
 /// ADR 0008: bounds for a table's own turn timer (`set_turn_secs`).
 pub const MIN_TURN_SECS: u16 = 25;
-pub const MAX_TURN_SECS: u16 = 120;
+pub const MAX_TURN_SECS: u16 = 180;
 /// CF-050: seconds the dealt players have to submit their salts before
 /// anyone may cancel the hand (non-submitters are then made to leave).
 pub const SALT_SECS: i64 = 30;

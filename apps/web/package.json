@@ -17,7 +17,6 @@
     "e2e:wallet": "node e2e/stdwallet.mjs",
     "e2e:refund": "node e2e/refund.mjs",
     "e2e:watch": "node e2e/watch.mjs",
-    "e2e:human": "node e2e/human.mjs",
     "e2e:arena": "node e2e/arena-pages.mjs",
     "render-music": "node music/render.mjs"
   },

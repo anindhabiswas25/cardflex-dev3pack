@@ -27,7 +27,7 @@ export function openPrivateDb(path: string): DatabaseSync {
 
 export type RunStatus = "waiting" | "seating" | "playing" | "leaving" | "paying" | "finished";
 export type WorldStatus = "waiting" | "running" | "ending" | "ended";
-export type Mode = "arena" | "human";
+export type Mode = "arena";
 
 export type RunRow = {
   run_id: string; callsign: string; world_id: string; seat: number; wallet: string; session: string;

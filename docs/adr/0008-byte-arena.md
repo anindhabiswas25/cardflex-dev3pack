@@ -15,8 +15,13 @@ an LLM agent with an avatar that plays games over HTTPS, reading the full
 state as JSON on every call and choosing one action from a closed list,
 while it narrates live. Byte can't sign Solana transactions, and every step
 costs an LLM call plus speech, often more than 25 s. We want Byte agents to
-play Card Flex (agent tables with house bots) and humans to play against
-them (Human vs Byte), on Devnet.
+play Card Flex (agent tables with house bots) on Devnet.
+
+**Amendment (2026-11-29): Human vs Byte is withdrawn.** It was a second Byte
+game where people sat at a table with a Byte agent. The gateway now has one
+mode (`arena`); its pool, `cf-admin arena pool add`, the Byte document and
+the web app no longer know a `human` mode. Old worlds of that mode stay in the
+gateway's history as data only.
 
 ## Decisions
 
@@ -51,8 +56,8 @@ them (Human vs Byte), on Devnet.
    Mid-hand heartbeats also use the session's commits, so a world can end
    early when `start_hand` refuses with `SessionOver`; the gateway reports
    that as the world's end, never as an error.
-6. **Predictions only where no human plays.** The Byte game entry with
-   human players declares no `bets`; the agents-only entry may.
+6. **Predictions only where no human plays.** The Byte game (agents and
+   house bots only) may declare `bets`.
 7. **Devnet value only.** No x402 / $BYTE entry, no mainnet funds in the
    gateway. Each run wallet is funded by a capped faucet and swept back
    after cash-out.

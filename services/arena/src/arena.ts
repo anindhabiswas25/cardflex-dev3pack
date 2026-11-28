@@ -189,18 +189,18 @@ export class Arena {
     this.cacheOf(run.run_id).keys = { wallet, session };
     this.log(`run ${run.run_id} ${callsign} → world ${world.world_id} seat ${seat} (${run.status})`);
     if (world.status === "waiting" && inWorld.length + 1 >= world.agents) await this.beginWorld(world);
-    // A world that starts at once (one agent, or Human vs Byte) asks for its bots now.
+    // A world that starts at once (one agent) asks for its bots now.
     else if (created && world.status === "running") await this.seatBots(world);
     return { runId: run.run_id, apiKey, state: this.stateOf(this.store.run(run.run_id)!) };
   }
 
   private async createWorld(p: StartParams): Promise<WorldRow> {
-    const mode: Mode = p.mode === "human" ? "human" : "arena";
+    const mode: Mode = "arena";
     const int = (v: unknown, lo: number, hi: number, def: number) => { const n = v === undefined || v === null || v === "" ? def : Number(v); return Number.isInteger(n) ? Math.min(hi, Math.max(lo, n)) : def; };
     const hands = int(p.hands, 1, 20, 10);
-    const agents = mode === "human" ? 1 : int(p.agents, 1, 6, 1);
-    const bots = int(p.bots, 0, 6 - agents, mode === "human" ? 1 : agents === 1 ? 2 : 0);
-    if (mode === "arena" && agents + bots < 2) throw new ArenaError(400, "a world needs at least 2 players: more agents or some bots");
+    const agents = int(p.agents, 1, 6, 1);
+    const bots = int(p.bots, 0, 6 - agents, agents === 1 ? 2 : 0);
+    if (agents + bots < 2) throw new ArenaError(400, "a world needs at least 2 players: more agents or some bots");
     const candidates = typeof this.cfg.tables === "function" ? this.cfg.tables(mode) : this.cfg.tables;
     for (const config of candidates) {
       const key = config.toBase58();
@@ -214,7 +214,7 @@ export class Arena {
       if (hands > left || agents + bots > t.cfg.max_seats) continue;
       const w: WorldRow = {
         world_id: newId("w"), table_config: key, mode, hands_total: hands, agents, bots,
-        status: mode === "arena" && agents > 1 ? "waiting" : "running", created_at: this.now(),
+        status: agents > 1 ? "waiting" : "running", created_at: this.now(),
         started_at: null, start_hand: null, hands_done: 0, end_reason: null,
       };
       this.store.addWorld(w);
@@ -283,6 +283,8 @@ export class Arena {
     // after acting (as Byte does) still learns that, and why, a move was refused.
     const lm: LastMove = { move: size && move === "chaal" ? `chaal ${size}` : move, result: s.error ? "refused" : "applied", ...(s.error ? { reason: s.error } : {}), at: this.now() };
     this.cacheOf(runId).lastMove = lm;
+    // Refusals are logged (move + reason, never cards) so a stalled agent can be diagnosed.
+    if (s.error) this.log(`run ${runId} ${lm.move.slice(0, 40)} refused: ${s.error.slice(0, 160)}`);
     return { ...s, lastMove: { move: lm.move, result: lm.result, ...(lm.reason ? { reason: lm.reason } : {}) } };
   }
 
@@ -700,6 +702,12 @@ export class Arena {
       log: ts?.log ?? null,
       // Only hands of this world (a table's previous world must not show here).
       lastHand: ts?.lastHand && world.start_hand !== null && ts.lastHand.hand >= Number(world.start_hand) && (world.status !== "ended" || ts.lastHand.hand === Number(world.last_hand)) ? ts.lastHand : null,
+      // A world still filling up: who is in, and when it starts (agents must not give up and leave).
+      waiting: world.status === "waiting" ? {
+        agents: this.store.runsIn(world.world_id).filter((r) => r.status === "waiting").map((r) => ({ name: r.callsign, seat: r.seat })),
+        agentsWanted: world.agents, bots: world.bots,
+        startsInSeconds: Math.max(0, Math.ceil((world.created_at + this.cfg.waitSecs * 1000 - this.now()) / 1000)),
+      } : undefined,
       error,
     });
   }

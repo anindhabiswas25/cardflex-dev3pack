@@ -23,7 +23,7 @@ function arenaDb() {
   db.exec(`CREATE TABLE runs (run_id TEXT, callsign TEXT, wallet TEXT, world_id TEXT, seat INTEGER, status TEXT, deposit TEXT, boot TEXT, final_stack TEXT, placed INTEGER, hands_played INTEGER, end_reason TEXT, created_at INTEGER, ended_at INTEGER, verified INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE worlds (world_id TEXT, table_config TEXT, mode TEXT, hands_total INTEGER);
     CREATE TABLE bot_wallets (wallet TEXT PRIMARY KEY, name TEXT);
-    INSERT INTO worlds VALUES ('w1', 'T', 'human', 3);
+    INSERT INTO worlds VALUES ('w1', 'T', 'arena', 3);
     INSERT INTO bot_wallets VALUES ('${BOT}', 'Rook');
     INSERT INTO runs VALUES ('run1', 'Nova', '${AGENT}', 'w1', 0, 'finished', '${100n * BOOT}', '${BOOT}', '${54n * BOOT}', 1, 3, 'all hands played', 1, 2, 1);
     -- An impostor typed the callsign "Nova" without the operator's start key: never counts.

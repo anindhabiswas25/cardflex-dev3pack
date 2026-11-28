@@ -98,13 +98,6 @@ test("state: a seat that isn't this run's key shows no moves and no stack", () =
   assert.deepEqual(s.legalMoves, []);
 });
 
-test("human tables carry the narration rule; arena tables don't", () => {
-  const h = buildState({ run: run(0), world: world({ mode: "human" }), rt: runtime(3, true), now: 0, myCards: null, seatInfo: names, log: null, lastHand: null });
-  assert.match(h.narrationRule!, /never name your cards/);
-  const a = buildState({ run: run(0), world: world(), rt: runtime(3, true), now: 0, myCards: null, seatInfo: names, log: null, lastHand: null });
-  assert.equal("narrationRule" in a, false);
-});
-
 test("finished run: result for Byte's leaderboard (placed, net boots) stays in the answer", () => {
   const s = buildState({ run: run(0, { status: "finished", final_stack: String(123n * BOOT), placed: 1, hands_played: 10, end_reason: "all hands played" }), world: world({ status: "ended" }), rt: null, now: 0, myCards: null, seatInfo: names, log: null, lastHand: null });
   assert.deepEqual(s.result, { placed: 1, netBoots: 23, stackBoots: 123, handsPlayed: 10, won: true, endReason: "all hands played" });

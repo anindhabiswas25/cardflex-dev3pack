@@ -6,7 +6,7 @@
 //   cf-admin global show
 //   cf-admin global set [--treasury <pk>] [--max-rake-bps N] [--pause | --unpause]
 //   cf-admin global sync-authority    settings authority := program upgrade authority (multisig handover, CF-056)
-//   cf-admin arena pool add <config> <arena|human> | list | retire <config> (CARDFLEX_ARENA_POOL)
+//   cf-admin arena pool add <config> arena | list | retire <config> (CARDFLEX_ARENA_POOL)
 //   cf-admin tables
 //   cf-admin token                    PER read token of YOUR key (valid ~30 days). Prefer `table keeper`:
 //                                     the keeper then logs in with its own key and no authority
@@ -26,7 +26,7 @@
 //                                     holds the table authority (CARDFLEX_OPERATOR_KEY)
 //   cf-admin table keeper <config> <pubkey|none>   the keeper's own read key (CF-065): a reader of
 //                                     the runtime only, never of cards, salts or the seed
-//   cf-admin table turn <config> <secs|default>   ADR 0008: this table's turn timer (25..120 s;
+//   cf-admin table turn <config> <secs|default>   ADR 0008: this table's turn timer (25..180 s;
 //                                     arena tables for AI agents use ~75). Between hands only
 //   cf-admin table migrate <config>   grow a runtime made by an older program (1,212 / 1,252 bytes) to
 //                                     the current layout (CF-067). Base layer only: a live table made
@@ -117,11 +117,11 @@ async function main() {
     if (arg !== "add" && arg !== "retire" && arg !== "list") return fail("use arena pool add, retire or list");
     const address = arg === "list" ? undefined : new PublicKey(pos[3] ?? fail("supply the table config address"));
     const mode = pos[4];
-    if (arg === "add" && mode !== "arena" && mode !== "human") return fail("supply mode arena or human");
+    if (arg === "add" && mode !== "arena") return fail("supply mode arena");
     if (dry && address) return console.log(arg, address.toBase58(), mode ?? "");
     const pool = new ArenaPool(path, arg === "list");
     try {
-      if (arg === "add" && address && (mode === "arena" || mode === "human")) pool.add(address, mode);
+      if (arg === "add" && address && mode === "arena") pool.add(address, mode);
       if (arg === "retire" && address) pool.retire(address);
       for (const row of pool.list()) console.log(row.address, row.mode);
     } finally { pool.close(); }

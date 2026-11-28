@@ -325,13 +325,11 @@ test("public feed: table fields only; no seat's live cards, even while the gatew
 });
 
 
-test("new worlds honor the mode-specific pool and existing worlds survive retirement", async () => {
+test("new worlds use the pool and existing worlds survive retirement", async () => {
   const { chain, arena } = setup();
   arena.cfg.tables = (mode) => mode === "arena" ? [chain.config] : [];
-  await assert.rejects(arena.open({ callsign: "HumanGame", mode: "human" }), /every arena table/);
   const a = await arena.open({ callsign: "Nova", agents: 2 });
   arena.cfg.tables = () => [];
-  await assert.rejects(arena.open({ callsign: "Other", mode: "human", world: a.state.world }), /another game mode/);
   await assert.rejects(arena.open({ callsign: "Other", agents: 2 }), /every arena table/);
   const b = await arena.open({ callsign: "Pixel", world: a.state.world });
   assert.equal(b.state.worldStatus, "running");

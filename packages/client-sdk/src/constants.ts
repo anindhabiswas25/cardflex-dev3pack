@@ -57,9 +57,9 @@ export const SEEDS = {
 
 export const MAX_SEATS = 6;
 export const TURN_SECS = 25;
-/** ADR 0008: a table's own turn timer (`set_turn_secs`), 0 or 25..=120 s. */
+/** ADR 0008: a table's own turn timer (`set_turn_secs`), 0 or 25..=180 s. */
 export const MIN_TURN_SECS = 25;
-export const MAX_TURN_SECS = 120;
+export const MAX_TURN_SECS = 180;
 /** ADR 0008: seconds a player has to act at this table. */
 export const turnSecs = (rt: { turn_secs?: number }) => (rt.turn_secs ? rt.turn_secs : TURN_SECS);
 /** table.rs SALT_SECS: `start_hand` sets salts_deadline = start + SALT_SECS. */
