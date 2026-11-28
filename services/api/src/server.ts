@@ -1,10 +1,11 @@
 // Read-only HTTP API (CF-018). JSON only; amounts are lamport strings.
 import { createServer, type Server } from "node:http";
 import type { Store } from "./store.ts";
+import type { AgentRecords } from "./agents.ts";
 
 type Json = Record<string, unknown> | unknown[];
 
-export function apiHandler(store: Store) {
+export function apiHandler(store: Store, agents?: AgentRecords) {
   const tableView = (t: NonNullable<ReturnType<Store["table"]>>) => ({
     config: t.config, authority: t.authority, tableId: t.table_id, maxSeats: t.max_seats,
     status: t.status === 1 ? "active" : t.status === 2 ? "refunded" : "unknown", live: t.live === 1,
@@ -45,12 +46,20 @@ export function apiHandler(store: Store) {
         },
       };
     }
+    // CF-098: Byte agent records (from verified hands; needs CARDFLEX_ARENA_DB).
+    if (p[0] === "agents" && agents?.enabled) {
+      if (p.length === 1) return { status: 200, body: agents.list() };
+      if (p.length === 2) {
+        const r = agents.record(decodeURIComponent(p[1]));
+        return r ? { status: 200, body: r } : { status: 404, body: { error: "unknown agent" } };
+      }
+    }
     return { status: 404, body: { error: "not found" } };
   };
 }
 
-export function startServer(store: Store, port: number, host = "127.0.0.1"): Promise<Server> {
-  const handle = apiHandler(store);
+export function startServer(store: Store, port: number, host = "127.0.0.1", agents?: AgentRecords): Promise<Server> {
+  const handle = apiHandler(store, agents);
   const server = createServer((req, res) => {
     // Never let one request crash the process (security review of CF-018):
     // a malformed URL is a 400, any handler error a 500.

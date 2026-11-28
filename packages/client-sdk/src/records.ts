@@ -30,7 +30,10 @@ export function handRecordFromHandLog(data: Uint8Array, shown: { seat: number; c
   if (!l.revealed) return null;
   const n: number = l.dealing_count;
   const seats: number[] = l.seats.slice(0, n);
-  const { actions } = handLogActions(data);
+  const { handNo: tailHand, actions } = handLogActions(data);
+  // The action tail is written by the NEXT hand's first action while the log
+  // still holds this revealed hand: then the two don't belong together.
+  if (BigInt(tailHand) !== BigInt(l.hand_no)) return null;
   return {
     format: "cf-hand-record/2",
     protocol_version: l.protocol_version,

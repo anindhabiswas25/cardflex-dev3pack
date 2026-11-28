@@ -1,0 +1,21 @@
+{
+  "name": "@card-flex/arena",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "CF-092: Byte Arena gateway. HTTP API that lets an AI agent (Byte) hold one Card Flex seat; the gateway is the trusted custodian of that seat (ADR 0008).",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@card-flex/client-sdk": "workspace:*",
+    "@solana/web3.js": "1.98.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}

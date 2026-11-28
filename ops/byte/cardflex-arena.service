@@ -1,0 +1,22 @@
+[Unit]
+Description=Card Flex Byte Arena gateway
+After=network-online.target cardflex-arena-bots.service
+Wants=network-online.target cardflex-arena-bots.service
+
+[Service]
+User=cardflex-arena
+WorkingDirectory=/opt/cardflex
+EnvironmentFile=/etc/cardflex/arena.env
+ExecStart=/usr/bin/env node services/arena/src/main.ts
+Restart=on-failure
+RestartSec=5
+StateDirectory=cardflex-arena cardflex-arena-records
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

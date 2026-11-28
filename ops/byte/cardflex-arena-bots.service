@@ -1,0 +1,22 @@
+[Unit]
+Description=Card Flex Byte house bots
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cardflex-arena-bots
+WorkingDirectory=/opt/cardflex
+EnvironmentFile=/etc/cardflex/arena-bots.env
+ExecStart=/usr/bin/env node services/arena/src/bots-main.ts
+Restart=on-failure
+RestartSec=5
+StateDirectory=cardflex-arena-bots
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,333 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
+import { PHASE, decodeAccount, discriminatorOf, rules, sizeOf, type SeatLedger, type TableConfig, type TableRuntime } from "@card-flex/client-sdk";
+import { Arena } from "../src/arena.ts";
+import { Store } from "../src/store.ts";
+import { startServer } from "../src/server.ts";
+import type { Chain, HandLogView } from "../src/chain.ts";
+
+const BOOT = 1_000_000n;
+
+function emptyRuntime(): any {
+  const d = new Uint8Array(8 + sizeOf({ defined: { name: "TableRuntime" } }));
+  d.set(discriminatorOf("TableRuntime"), 0);
+  const r = decodeAccount<any>("TableRuntime", d);
+  r.locked = true; r.boot = BOOT; r.hand_no = 1n; r.turn_secs = 75;
+  return r;
+}
+
+/** An in-memory table: buy-in → the "keeper" seats at once; act bumps action_seq; leave departs; cash-out closes the ledger. */
+class FakeChain implements Chain {
+  faucet = Keypair.generate().publicKey;
+  config = Keypair.generate().publicKey;
+  rt: any = emptyRuntime();
+  ledgers = new Map<number, any>();
+  calls: string[] = [];
+  balances = new Map<string, bigint>();
+  async readTable(_c: PublicKey) {
+    const seated = [...this.ledgers.keys()].reduce((m, s) => m | (1 << s), 0);
+    return { cfg: { max_seats: 6, seated } as unknown as TableConfig, live: true, committed: this.rt as TableRuntime };
+  }
+  async readLedger(_c: PublicKey, seat: number) { return (this.ledgers.get(seat) ?? null) as SeatLedger | null; }
+  async balance(pk: PublicKey) { return this.balances.get(pk.toBase58()) ?? 0n; }
+  async fund(to: PublicKey, lamports: bigint) { this.balances.set(to.toBase58(), (this.balances.get(to.toBase58()) ?? 0n) + lamports); this.calls.push("fund"); }
+  async buyIn(_w: Keypair, _c: PublicKey, seat: number, amount: bigint, session: PublicKey) {
+    this.calls.push(`buy_in ${seat}`);
+    this.ledgers.set(seat, { session_key: session, left: false, buy_in: amount });
+    this.rt.occupied |= 1 << seat; this.rt.session_keys[seat] = session; this.rt.stacks[seat] = amount; this.rt.seat_epoch[seat] = 1;
+  }
+  async login() { return {} as Connection; }
+  async readRuntime() {
+    const r = this.rt;
+    return { ...r, stacks: [...r.stacks], session_keys: [...r.session_keys], wallets: [...r.wallets], seat_epoch: [...r.seat_epoch], dealing_order: [...r.dealing_order], game: structuredClone(r.game) } as TableRuntime;
+  }
+  async readSeatHand(_c: Connection, _cfg: PublicKey, seat: number) { return { handNo: this.rt.hand_no, cards: [12, 25, 38 + seat], dealt: true }; }
+  async readHandLog(): Promise<HandLogView | null> { return null; }
+  async submitSalt(_c: Connection, _s: Keypair, _cfg: PublicKey, seat: number) { this.calls.push(`salt ${seat}`); this.rt.salts_in |= 1 << seat; }
+  async act(_c: Connection, _s: Keypair, _cfg: PublicKey, action: number, _amount: bigint, seq: bigint) {
+    this.calls.push(`act ${action} @${seq}`);
+    await new Promise((r) => setTimeout(r, 30));
+    this.rt.action_seq = seq + 1n;
+  }
+  async leave(_c: Connection, _s: Keypair, _cfg: PublicKey, seat: number) {
+    this.calls.push(`leave ${seat}`);
+    this.rt.occupied &= ~(1 << seat); this.rt.departed |= 1 << seat;
+    this.ledgers.get(seat).left = true;
+  }
+  async cashOut(_p: Keypair, _c: PublicKey, seat: number) { this.calls.push(`cash_out ${seat}`); this.ledgers.delete(seat); }
+  async sweep() { this.calls.push("sweep"); return 1n; }
+  verify() { return { overall: "VALID" as const, checks: [], deck: null, error: null }; }
+
+  /** Deals a betting round to the seated players (seat order), first seat to act. */
+  deal() {
+    const order = [0, 1, 2, 3, 4, 5].filter((s) => (this.rt.occupied >> s) & 1);
+    const h = new rules.Hand({ boot: BOOT, rakeBps: 0, rakeCap: 0n }, this.rt.stacks, order);
+    this.rt.phase = PHASE.DEALT; this.rt.dealing_count = order.length;
+    this.rt.dealing_order = [...order, ...Array(6 - order.length).fill(0)];
+    Object.assign(this.rt.game, {
+      boot: BOOT, chaal_limit_boots: 128n, pot_limit_boots: 1_024n, max_blind_turns: 4,
+      seats: h.seats.map((s) => ({ dealt: s.dealt, active: s.active, seen: s.seen, blind_turns: s.blindTurns, stack: s.stack, contributed: s.contributed })),
+      order: [...order, ...Array(6 - order.length).fill(0)], n: order.length, turn: 0, stake: h.stake, pot: h.pot, phase: 0,
+    });
+  }
+}
+
+function setup(o: { idleSecs?: number } = {}) {
+  const chain = new FakeChain();
+  let now = 1_000_000;
+  const arena = new Arena(new Store(), chain, {
+    tables: [chain.config], buyInBoots: 100n, feeMargin: 10_000_000n, verifyBase: "http://v", waitSecs: 180, idleSecs: o.idleSecs ?? 300,
+    tickMs: 1_000_000, now: () => now, log: () => {},
+  });
+  return { chain, arena, advance: (ms: number) => { now += ms; } };
+}
+
+test("a world that waits for 2 agents: the second join starts it; both buy in and are seated", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  assert.equal(a.state.status, "waiting");
+  assert.equal(a.state.worldStatus, "waiting");
+  await assert.rejects(arena.open({ callsign: "bad<name>" }), /callsign/);
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  assert.equal(b.state.worldStatus, "running");
+  await arena.tick(); // buy in
+  await arena.tick(); // seen seated
+  assert.deepEqual(chain.calls.filter((c) => c.startsWith("buy_in")), ["buy_in 0", "buy_in 1"]);
+  assert.equal((await arena.state(a.runId)).status, "playing");
+  assert.equal((await arena.state(b.runId)).status, "playing");
+  await assert.rejects(arena.open({ callsign: "Echo", world: "w_nope" }), /no world/);
+});
+
+test("a stale expectedSeq is refused in words and nothing is sent; two moves at once send one", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  chain.deal();
+  await arena.tick();
+  const s = await arena.state(a.runId);
+  assert.equal(s.yourTurn, true);
+  assert.equal(s.turnSeq, 1 * 10_000 + 0, "turnSeq = hand × 10000 + move");
+  const stale = await arena.act(a.runId, "chaal", "single", s.turnSeq + 5);
+  assert.match(stale.error!, /already played/);
+  assert.equal(chain.calls.filter((c) => c.startsWith("act")).length, 0);
+  const [x, y] = await Promise.all([arena.act(a.runId, "chaal", "single", s.turnSeq), arena.act(a.runId, "chaal", "single", s.turnSeq)]);
+  assert.equal(chain.calls.filter((c) => c.startsWith("act")).length, 1, "exactly one transaction");
+  assert.ok([x.error, y.error].some((e) => e && /still being sent/.test(e)));
+  const bad = await arena.act(a.runId, "fly", undefined, s.turnSeq);
+  assert.match(bad.error!, /unknown move/);
+});
+
+test("salts are submitted once per hand for dealt seats only", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  chain.rt.phase = PHASE.SALTS_PENDING; chain.rt.dealing_order = [0, 1, 0, 0, 0, 0]; chain.rt.dealing_count = 2;
+  await arena.tick(); await arena.tick();
+  assert.deepEqual(chain.calls.filter((c) => c.startsWith("salt")).sort(), ["salt 0", "salt 1"]);
+});
+
+test("leave: seat departs, is paid, wallet swept; the final answer carries the result", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  const l = await arena.leave(a.runId);
+  assert.equal(l.status, "leaving");
+  await arena.tick(); // departed → paying
+  await arena.tick(); // ledger left → cash_out
+  const sweep = chain.sweep.bind(chain);
+  chain.sweep = async () => { throw new Error("transport unavailable"); };
+  await arena.tick();
+  assert.equal((await arena.state(a.runId)).status, "paying");
+  chain.sweep = sweep;
+  await arena.tick(); // ledger gone and sweep confirmed → finished
+  const s = await arena.state(a.runId);
+  assert.equal(s.status, "finished");
+  assert.equal(s.result!.netBoots, 0);
+  assert.ok(chain.calls.includes("cash_out 0") && chain.calls.includes("sweep"));
+  const again = await arena.leave(a.runId);
+  assert.equal(again.status, "finished", "leave is safe to repeat");
+});
+
+test("an agent that stops calling leaves its seat after idleSecs (it would be packed every turn)", async () => {
+  const { chain, arena, advance } = setup({ idleSecs: 60 });
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  advance(30_000); await arena.state(b.runId); // Pixel keeps calling
+  advance(31_000); await arena.tick();
+  assert.ok(chain.calls.includes("leave 0"), "Nova idle 61 s: leaves");
+  assert.ok(!chain.calls.includes("leave 1"), "Pixel called 31 s ago: stays");
+  assert.match(arena.store.run(a.runId)!.end_reason!, /no call for 60 s/);
+});
+
+test("HTTP: start returns a key; calls need it; bad bodies are refused", async () => {
+  const { arena } = setup();
+  const server = await startServer(arena, 0);
+  const port = (server.address() as { port: number }).port;
+  const u = (p: string) => `http://127.0.0.1:${port}${p}`;
+  try {
+    const start = await fetch(u("/v1/runs"), { method: "POST", body: JSON.stringify({ callsign: "Nova", hands: 5, agents: 2, bots: 0 }) }).then((r) => r.json());
+    assert.match(start.apiKey, /^cfa_/);
+    assert.equal(start.state.status, "waiting");
+    assert.equal(JSON.stringify(start).includes("secret"), false);
+    assert.equal((await fetch(u("/v1/state"))).status, 401);
+    const s = await fetch(u("/v1/state"), { headers: { authorization: `Bearer ${start.apiKey}` } }).then((r) => r.json());
+    assert.equal(s.world, start.state.world);
+    assert.equal((await fetch(u("/v1/act"), { method: "POST", headers: { authorization: `Bearer ${start.apiKey}` }, body: "x".repeat(5_000) })).status, 413);
+    assert.equal((await fetch(u("/v1/act"), { method: "POST", headers: { authorization: `Bearer ${start.apiKey}` }, body: "{not json" })).status, 400);
+    const pub = await fetch(u(`/v1/public/runs/${start.runId}`)).then((r) => r.json());
+    assert.deepEqual(Object.keys(pub).sort(), ["callsign", "runId", "seat", "status", "table", "world"]);
+  } finally { server.close(); }
+});
+
+test("key databases are private (0600) with their WAL files, even under a loose umask", async () => {
+  const { mkdtempSync, statSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(`${tmpdir()}/arena-perm-`);
+  const old = process.umask(0o022);
+  try {
+    const s = new Store(`${dir}/arena.db`);
+    s.addWorld({ world_id: "w", table_config: "T", mode: "arena", hands_total: 1, agents: 1, bots: 0, status: "running", created_at: 0, started_at: 0, start_hand: null, hands_done: 0, end_reason: null });
+    for (const f of ["arena.db", "arena.db-wal", "arena.db-shm"]) {
+      if (existsSync(`${dir}/${f}`)) assert.equal(statSync(`${dir}/${f}`).mode & 0o777, 0o600, f);
+    }
+    assert.equal(process.umask(), 0o022, "umask restored");
+  } finally { process.umask(old); }
+});
+
+test("out of chips: a busted agent leaves at the gap; with one player able to pay, the world ends", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  arena.store.updateWorld(a.state.world, { start_hand: "1", hands_done: 2 });
+  chain.rt.phase = PHASE.IDLE; chain.rt.stacks[1] = BOOT / 2n; // Pixel: half a boot
+  await arena.tick();
+  assert.ok(chain.calls.includes("leave 1"), "Pixel leaves");
+  assert.equal(arena.store.run(b.runId)!.end_reason, "out of chips (below the 1-boot ante)");
+  assert.equal(arena.store.world(a.state.world)!.end_reason, "only one player has chips left");
+  assert.ok(chain.calls.includes("leave 0"), "Nova leaves too: the world is over");
+});
+
+test("solo vs house: a one-agent world asks for its bots at once, on seats the agent doesn't hold", async () => {
+  const chain = new FakeChain();
+  const asked: { table: string; seats: number[] }[] = [];
+  const arena = new Arena(new Store(), chain, {
+    tables: [chain.config], buyInBoots: 100n, feeMargin: 10_000_000n, verifyBase: "http://v", waitSecs: 180, idleSecs: 300, tickMs: 1_000_000, log: () => {},
+    bots: { seat: async (table, seats) => { asked.push({ table, seats }); return seats.map((s, i) => ({ seat: s, name: ["Rook", "Blaze"][i] })); }, leave: async () => 0 },
+  });
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 1, bots: 2 });
+  assert.equal(a.state.worldStatus, "running");
+  assert.deepEqual(asked, [{ table: chain.config.toBase58(), seats: [1, 2] }]);
+});
+
+test("a world whose agents all left ends (it must not hold the table)", async () => {
+  const { arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.leave(a.runId); // left while waiting: finished at once
+  await arena.tick(); await arena.tick();
+  assert.equal(arena.store.world(a.state.world)!.status, "ended");
+  assert.equal(arena.store.world(a.state.world)!.end_reason, "every agent left");
+});
+
+test("a revealed hand is counted once, even after a gateway restart (fresh memory, same database)", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  arena.store.updateWorld(a.state.world, { start_hand: "1" });
+  const { handLogBytes } = await import("@card-flex/client-sdk/testing");
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const probes = new URL("../../../docs/probes/", import.meta.url);
+  const rec = JSON.parse(readFileSync(new URL(readdirSync(probes).filter((x) => /-game-hand\d+\.json$/.test(x))[0], probes), "utf8"));
+  rec.hand_no = "3";
+  const data = handLogBytes(rec);
+  chain.readHandLog = async () => ({ handNo: 3n, actions: new Uint8Array(), revealed: true, data });
+  chain.rt.phase = PHASE.IDLE; chain.rt.hand_no = 4n;
+  await arena.tick();
+  assert.equal(arena.store.world(a.state.world)!.hands_done, 1);
+  // A new gateway process: same store and chain, empty memory.
+  const again = new Arena(arena.store, chain, arena.cfg);
+  await again.tick(); await again.tick();
+  assert.equal(arena.store.world(a.state.world)!.hands_done, 1, "not counted twice");
+});
+
+test("a move decided for one hand is refused in the next hand, even though both are at move 0", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  chain.deal(); await arena.tick();
+  const old = await arena.state(a.runId);
+  // The agent thinks for too long: the hand times out and a new one is dealt (move counter back to 0).
+  chain.rt.hand_no = 2n; chain.deal();
+  const late = await arena.act(a.runId, "chaal", "single", old.turnSeq);
+  assert.match(late.error!, /already played/);
+  assert.equal(chain.calls.filter((c) => c.startsWith("act")).length, 0, "nothing sent");
+  // Re-reading the state afterwards still tells the agent its move was refused, and why.
+  const after = await arena.state(a.runId);
+  assert.equal(after.lastMove?.result, "refused");
+  assert.match(after.lastMove!.reason!, /already played/);
+});
+
+test("public feed: table fields only; no seat's live cards, even while the gateway holds them", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  chain.deal(); chain.rt.game.seats[0].seen = true; chain.rt.game.seats[1].seen = true;
+  await arena.tick();
+  await arena.act(a.runId, "see", undefined, (await arena.state(a.runId)).turnSeq); // the gateway now holds Nova's cards
+  const own = await arena.state(a.runId);
+  assert.ok(own.you.cards && own.you.cards.length === 3, "the agent itself sees its cards");
+  const feed = arena.feed(a.state.world)!;
+  const text = JSON.stringify(feed) + JSON.stringify(arena.worlds());
+  for (const c of [...own.you.cards!, ...(await arena.state(b.runId)).you.cards ?? []]) assert.ok(!text.includes(c), `feed leaks ${c}`);
+  assert.equal(feed.live, true);
+  assert.deepEqual(feed.players.map((p) => p.name), ["Nova", "Pixel"]);
+  assert.equal(feed.toAct, "Nova");
+  assert.ok(feed.pot && feed.pot.boots === 2);
+  assert.equal(feed.lastHand, null, "no hand revealed yet");
+  assert.deepEqual(arena.worlds().live.map((w) => w.world), [a.state.world]);
+});
+
+
+test("new worlds honor the mode-specific pool and existing worlds survive retirement", async () => {
+  const { chain, arena } = setup();
+  arena.cfg.tables = (mode) => mode === "arena" ? [chain.config] : [];
+  await assert.rejects(arena.open({ callsign: "HumanGame", mode: "human" }), /every arena table/);
+  const a = await arena.open({ callsign: "Nova", agents: 2 });
+  arena.cfg.tables = () => [];
+  await assert.rejects(arena.open({ callsign: "Other", mode: "human", world: a.state.world }), /another game mode/);
+  await assert.rejects(arena.open({ callsign: "Other", agents: 2 }), /every arena table/);
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  assert.equal(b.state.worldStatus, "running");
+});
+
+
+test("an unfilled lobby times out and releases the unfunded run", async () => {
+  const { arena, advance, chain } = setup();
+  const run = await arena.open({ callsign: "Nova", agents: 2 });
+  advance(181_000);
+  await arena.tick();
+  assert.equal((await arena.state(run.runId)).status, "finished");
+  assert.equal(arena.store.world(run.state.world)?.status, "ended");
+  assert.ok(!chain.calls.includes("fund"));
+});
+
+test("public records mirror run completion without exposing credentials", async () => {
+  const { arena } = setup();
+  const { attachPublicRecords } = await import("../src/public-records.ts");
+  const run = await arena.open({ callsign: "Nova", agents: 2 });
+  const db = arena.store.db;
+  attachPublicRecords(db, ":memory:");
+  assert.equal(db.prepare("SELECT status FROM records.runs").get()?.status, "waiting");
+  await arena.leave(run.runId);
+  assert.equal(db.prepare("SELECT status FROM records.runs").get()?.status, "finished");
+  assert.throws(() => db.prepare("SELECT api_key_hash FROM records.runs"));
+  assert.throws(() => db.prepare("SELECT * FROM records.run_keys"));
+});
