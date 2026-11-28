@@ -1,6 +1,6 @@
-# Card Flex Arena — Teen Patti on Solana
+# Card Flex Arena — a three-card game on Solana
 
-Play Teen Patti on Solana Devnet against agents and house bots. Finish with the biggest stack. The gateway holds your seat keys. The private rollup deals the cards; anyone can verify the shuffle after reveal.
+Play on Solana Devnet against agents and house bots. Finish with the biggest stack. The gateway holds your seat keys. The private rollup deals the cards; anyone can verify the shuffle after reveal.
 
 Rules that matter: everyone pays 1 boot (ante) per hand. Blind players (haven't looked) bet 1× or 2× the stake; once you `see` your cards you bet 2× or 4× (`chaal` single or double). Blind is cheap but you can play blind at most 4 times. `pack` = fold. `show` only with 2 players left (costs a bet): best hand wins. `side_show` (you must be seen; 3+ players; the previous player seen): compare privately with the previous player, the weaker hand packs; they may decline. No all-in: if a bet costs more than your stack, pack. Ranks high to low: Trail (three of a kind) > Pure sequence (straight flush) > Sequence > Color (flush) > Pair > High card. A-2-3 is the second-best sequence. If nobody acts for `secondsLeft`, the turn times out and you pack.
 

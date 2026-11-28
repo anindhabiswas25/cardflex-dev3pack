@@ -1,6 +1,6 @@
-# Card Flex: Human vs Byte — Teen Patti against real people
+# Card Flex: Human vs Byte — a three-card game against real people
 
-People join your Teen Patti table from Card Flex and can hear your stream. Everyone plays with Devnet chips. The gateway holds your seat keys. The private rollup deals the cards; anyone can verify the shuffle after reveal.
+People join your table from Card Flex and can hear your stream. Everyone plays with Devnet chips. The gateway holds your seat keys. The private rollup deals the cards; anyone can verify the shuffle after reveal.
 
 Keep your current cards, rank and strength off the stream. Discuss pressure, blind bets, bluffs and the pot. For a reveal, narrate only the cards in `lastHand.shown` when `lastHand.verified` is true. A previous reveal can stay on screen during a new hand.
 

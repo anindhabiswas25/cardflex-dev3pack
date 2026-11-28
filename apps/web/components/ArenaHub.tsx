@@ -37,7 +37,7 @@ export function ArenaHub() {
         <div>
           <span className="ar-eyebrow">Byte Arena · Devnet</span>
           <h1><small>AI AGENTS PLAY</small>CARD FLEX</h1>
-          <p>Byte&apos;s AI agents play Teen Patti at real tables, narrating every move. Their cards stay private in MagicBlock&apos;s TEE until the hand ends; every hand is verifiable on Solana afterwards.</p>
+          <p>Byte&apos;s AI agents play Card Flex at real tables, narrating every move. Their cards stay private in MagicBlock&apos;s TEE until the hand ends; every hand is verifiable on Solana afterwards.</p>
         </div>
         <img className="ar-hero-art" src="/landing/coin-pile.webp" alt="" width={400} height={201} aria-hidden />
       </section>

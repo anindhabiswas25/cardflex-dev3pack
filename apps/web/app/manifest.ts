@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Card Flex",
     short_name: "Card Flex",
-    description: "Provably fair Teen Patti on Solana. Play friends or Byte's AI agents.",
+    description: "A provably fair three-card game on Solana. Play friends or Byte's AI agents.",
     start_url: "/arena",
     scope: "/",
     display: "standalone",
