@@ -15,7 +15,7 @@
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { permissionPdaFromAccount, PERMISSION_PROGRAM_ID, EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, MAGIC_CONTEXT_ID } from "@magicblock-labs/ephemeral-rollups-sdk";
 import {
   PROGRAM_ID, BASE_RPC, repoRoot, loadDiscriminators, makeIx, send, rejected, tokenFor, teeConn, waitFor, log, w, r, u8, RT, PHASE, HAND,
@@ -97,7 +97,9 @@ try {
     await send(tee, [ix("poc_deal", [r(authority.publicKey, true), w(runtime), w(dealer), ...hands.map((h) => w(h))])], [authority], { skipPreflight: true });
     const dealt = await s0.getAccountInfo(hands[0]);
     check("after restart: hand continues, seat 0 receives cards", true, !!dealt && (dealt.data[HAND.cards] | dealt.data[HAND.cards + 1] | dealt.data[HAND.cards + 2]) !== 0);
-    check("after restart: no second deal", true, await rejected(tee, [ix("poc_deal", [r(authority.publicKey, true), w(runtime), w(dealer), ...hands.map((h) => w(h))])], [authority]));
+    // A different compute limit makes this transaction distinct: a byte-identical
+    // retry has the first deal's signature, and the node reports that one's success.
+    check("after restart: no second deal", true, await rejected(tee, [ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }), ix("poc_deal", [r(authority.publicKey, true), w(runtime), w(dealer), ...hands.map((h) => w(h))])], [authority]));
     // Liveness after the restart: a commit must still reach the base layer.
     const seqOff = RT.commit_seq;
     const baseSeq = async () => { const a = await base.getAccountInfo(runtime); return a ? a.data.readBigUInt64LE(seqOff) : -1n; };

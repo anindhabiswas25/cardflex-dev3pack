@@ -35,6 +35,8 @@ export type KeeperOpts = {
   operator?: Keypair;
   /** PER endpoint for the operator's own login (recycling). */
   perUrl?: string;
+  /** ADR 0008: recycle empty tables whose session used this many commits (arena tables; `RECYCLE_EMPTY_AT`). */
+  recycleEmptyAt?: number;
 };
 
 /** A runtime read taken by the scheduler (run.ts) with the PER slot at that time. */
@@ -233,6 +235,7 @@ export class Keeper {
       topUpSeats,
       canRecycle: !!this.o.operator && rt.authority.equals(this.o.operator.publicKey),
       recycling: st.recycling,
+      recycleEmptyAt: this.o.recycleEmptyAt,
     });
     if (step.kind === "wait") return step;
     const payer = this.o.key.publicKey;

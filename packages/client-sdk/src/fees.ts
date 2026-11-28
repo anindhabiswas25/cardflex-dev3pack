@@ -9,8 +9,8 @@
 // payer (signed with its seeds). Devnet: 13 of 13 commits landed and the
 // runtime's balance did not change (no fee charged on Devnet today).
 import { PublicKey } from "@solana/web3.js";
-import { DELEGATION_PROGRAM_ID, TEE_VALIDATOR } from "./constants.ts";
+import { DELEGATION_PROGRAM_ID, tableValidator } from "./constants.ts";
 
-/** MagicBlock's fee vault for a validator (default: the TEE validator). Pass it to commit_hand / undelegate_table. */
-export const magicFeeVault = (validator: PublicKey = TEE_VALIDATOR) =>
+/** MagicBlock's fee vault for a validator (default: the table validator, `tableValidator()`). Pass it to commit_hand / undelegate_table. */
+export const magicFeeVault = (validator: PublicKey = tableValidator()) =>
   PublicKey.findProgramAddressSync([Buffer.from("magic-fee-vault"), validator.toBuffer()], DELEGATION_PROGRAM_ID)[0];

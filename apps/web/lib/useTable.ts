@@ -9,7 +9,7 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import {
   ACTION, PHASE, SESSION_HAND_COMMITS, TABLE_STATUS, sessionCommits, act as actIx, buyIn as buyInIx, topUp as topUpIx, cashOut as cashOutIx, claimRefund as claimRefundIx, decodeLedger, emergencyRefund as emergencyRefundIx,
   decodeRuntime, decodeSeatHand, dealPositions, handRecordFromHandLog, joinSeat, leaveSeat, loadVerifier, newSalt, rotateSession, rules,
-  submitSalt, tableAddresses, type SeatLedger, type TableRuntime, type Verifier,
+  submitSalt, tableAddresses, TURN_SECS, turnSecs, type SeatLedger, type TableRuntime, type Verifier,
 } from "@card-flex/client-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { base, loadTable, sendWithSession, sendWithWallet, sessionConnection, walletConnection, type TableSnapshot } from "./chain";
@@ -402,6 +402,8 @@ export function useTable(configStr: string) {
     };
   }, [engine, mySeat, seated]);
   const turnLeft = rt && rt.phase === PHASE.DEALT ? Math.max(0, Number(rt.turn_deadline) - now) : 0;
+  // ADR 0008: tables may have their own turn timer (arena tables ~75 s).
+  const turnTotal = rt ? turnSecs(rt) : TURN_SECS;
 
   // ---- mode ----
   const mode: Mode = useMemo(() => {
@@ -558,7 +560,7 @@ export function useTable(configStr: string) {
   return {
     config, snap, rt, mode, seats, mySeat, seated, ledger, session, paid, clearPaid: () => setPaid(null),
     topUp, topUpPending, topUpRange, exit, clearExit: () => setExit(null),
-    toAct, legal, why, turnLeft, leftRec,
+    toAct, legal, why, turnLeft, turnTotal, leftRec,
     /** CF-084: hands this session can still start (null = unknown). */
     sessionHandsLeft: rt ? Math.max(0, SESSION_HAND_COMMITS - sessionCommits(rt)) : null, inHand, gameLive, result, events, busy, error, clearError: () => setError(null),
     myCards: (myHand && rt && myHand.handNo === rt.hand_no ? myHand.cards : null) ?? (mySeat !== null && result && !gameLive ? result.shown[mySeat] ?? null : null),

@@ -45,7 +45,11 @@ pub const REFUND_TIMEOUT_DEFAULT_SECS: u32 = 3_600;
 pub const MIN_BUY_IN_BOOTS: u64 = 40;
 pub const MAX_BUY_IN_BOOTS: u64 = 200;
 /// Rules v1 §3: seconds a player has to act before anyone may time them out.
+/// The default; a table may set its own (`TableRuntime.turn_secs`, ADR 0008).
 pub const TURN_SECS: i64 = 25;
+/// ADR 0008: bounds for a table's own turn timer (`set_turn_secs`).
+pub const MIN_TURN_SECS: u16 = 25;
+pub const MAX_TURN_SECS: u16 = 120;
 /// CF-050: seconds the dealt players have to submit their salts before
 /// anyone may cancel the hand (non-submitters are then made to leave).
 pub const SALT_SECS: i64 = 30;
@@ -68,6 +72,12 @@ pub const MAX_RAKE_BPS: u16 = 1_000;
 pub const TEE_VALIDATOR: Pubkey = pubkey!("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
 /// Local MagicBlock stack validator, accepted only with feature `local-stack`.
 pub const LOCAL_STACK_VALIDATOR: Pubkey = pubkey!("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev");
+/// Local stack only (`local_vrf_deal`, feature `local-stack`): the local VRF
+/// stand-in's key. Its secret is derived from a PUBLIC seed
+/// (sha256("card-flex local-stack vrf oracle v1")), so anyone can sign as it:
+/// that's fine only because the instruction exists in local builds alone.
+#[cfg(feature = "local-stack")]
+pub const LOCAL_VRF_ORACLE: Pubkey = pubkey!("CdYCPEdtb2C8igN3GnyJcBh9nmahkd1vumVVXPqtNQmP");
 
 pub fn allowed_validator(key: &Pubkey) -> bool {
     *key == TEE_VALIDATOR || (cfg!(feature = "local-stack") && *key == LOCAL_STACK_VALIDATOR)
@@ -374,9 +384,21 @@ pub struct TableRuntime {
     /// delegation for free, so a session ends before it would pay.
     /// Set by `undelegate_table` (and `migrate_runtime`), never in PER play.
     pub session_base_seq: u64,
+    /// ADR 0008: this table's turn timer in seconds; 0 = `TURN_SECS`.
+    /// Set by the table authority with `set_turn_secs`, between hands only.
+    pub turn_secs: u16,
 }
 
 impl TableRuntime {
+    /// ADR 0008: seconds a player has to act at this table.
+    pub fn turn_secs(&self) -> i64 {
+        if self.turn_secs == 0 {
+            TURN_SECS
+        } else {
+            self.turn_secs as i64
+        }
+    }
+
     /// CF-084: commits made in the current delegation (ADR 0007).
     pub fn session_commits(&self) -> u64 {
         self.commit_seq.saturating_sub(self.session_base_seq)
@@ -389,9 +411,12 @@ impl TableRuntime {
 /// moved `bump`, so they can't be migrated; their money leaves by refund.
 /// CF-076: 1,284 (CF-065 `keeper`, before `credited`).
 /// CF-084: 1,332 (CF-076 `credited`, before `session_base_seq`).
-pub const MIGRATABLE_RUNTIME_LENS: [usize; 4] = [1_212, 1_252, 1_284, 1_332];
+/// ADR 0008: 1,340 (CF-084 `session_base_seq`, before `turn_secs`).
+pub const MIGRATABLE_RUNTIME_LENS: [usize; 5] = [1_212, 1_252, 1_284, 1_332, 1_340];
 /// CF-084: byte offset of `TableRuntime.session_base_seq` (after `credited`).
 pub const RUNTIME_SESSION_BASE_OFFSET: usize = 1_332;
+/// ADR 0008: byte offset of `TableRuntime.turn_secs` (after `session_base_seq`).
+pub const RUNTIME_TURN_SECS_OFFSET: usize = 1_340;
 
 /// CF-084 (ADR 0007): commits per delegation MagicBlock doesn't charge for
 /// (fees-and-commit-economics: no live fee for commits 1-25).
@@ -1315,6 +1340,14 @@ pub struct SetKeeper<'info> {
     pub ephemeral_vault: Option<UncheckedAccount<'info>>,
     /// CHECK: fixed address, checked in the handler.
     pub magic_program: Option<UncheckedAccount<'info>>,
+}
+
+/// `set_turn_secs` (ADR 0008): the table authority, base layer or PER.
+#[derive(Accounts)]
+pub struct SetTurnSecs<'info> {
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [RUNTIME_SEED, runtime.config.as_ref()], bump = runtime.bump, has_one = authority)]
+    pub runtime: Box<Account<'info, TableRuntime>>,
 }
 
 /// `next_hand`: anyone, after a hand is revealed.

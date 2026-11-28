@@ -162,3 +162,14 @@ test("CF-084: no keeper heartbeat in a session's last commits (the end must fit 
   assert.equal(decide(midHand(HEARTBEAT_STOP - 1), ctx(due)).kind, "commit_and_sync");
   assert.notEqual(decide(midHand(HEARTBEAT_STOP), ctx(due)).kind, "commit_and_sync");
 });
+
+test("ADR 0008: an empty arena table with a half-used session is recycled; never with money at it", () => {
+  const used = (n: number) => (r: any) => { r.commit_seq = BigInt(n); r.session_base_seq = 0n; };
+  const c = { ledgers: 0, canRecycle: true, recycleEmptyAt: 10 };
+  assert.deepEqual(decide(runtime(used(12)), ctx(c)), { kind: "recycle" });
+  assert.notEqual(decide(runtime(used(9)), ctx(c)).kind, "recycle", "session still fresh enough");
+  assert.notEqual(decide(runtime(used(12)), ctx({ ...c, ledgers: 0b1 })).kind, "recycle", "someone's ledger: never");
+  assert.notEqual(decide(runtime((r) => { used(12)(r); r.occupied = 0b1; r.stacks[0] = 1_000_000n; }), ctx(c)).kind, "recycle", "a seated player: never");
+  assert.notEqual(decide(runtime(used(12)), ctx({ ...c, recycleEmptyAt: undefined })).kind, "recycle", "off by default");
+  assert.notEqual(decide(runtime(used(12)), ctx({ ...c, canRecycle: false })).kind, "recycle", "needs the operator key");
+});

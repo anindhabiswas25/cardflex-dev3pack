@@ -4,7 +4,7 @@ import { PublicKey, SystemProgram, type TransactionInstruction } from "@solana/w
 import {
   delegateBufferPdaFromDelegatedAccountAndOwnerProgram, delegationMetadataPdaFromDelegatedAccount, delegationRecordPdaFromDelegatedAccount,
 } from "@magicblock-labs/ephemeral-rollups-sdk";
-import { MAGIC_PROGRAMS, MAX_SEATS, PERMISSION_PROGRAM_ID, PROGRAM_ID, TEE_VALIDATOR, buildIx, globalPda, permissionPda, programDataPda, tableAddresses, tablePda, vaultPda } from "@card-flex/client-sdk";
+import { MAGIC_PROGRAMS, MAX_SEATS, PERMISSION_PROGRAM_ID, PROGRAM_ID, buildIx, tableValidator, globalPda, permissionPda, programDataPda, tableAddresses, tablePda, vaultPda } from "@card-flex/client-sdk";
 
 export function updateGlobal(authority: PublicKey, p: { treasury: PublicKey; maxRakeBps: number; paused: boolean }) {
   return buildIx("update_global", { authority, global: globalPda() }, { treasury: p.treasury, max_rake_bps: p.maxRakeBps, paused: p.paused });
@@ -30,7 +30,15 @@ export function createTable(authority: PublicKey, p: { tableId: bigint; seats: n
   return { config, ixs };
 }
 
-/** Base: hands the runtime and hand log to MagicBlock's TEE validator. */
+/**
+ * The validator tables are delegated to: MagicBlock's TEE validator, or
+ * CARDFLEX_VALIDATOR for the LOCAL stack (scripts/local-stack.sh). The
+ * program accepts the local validator only in `local-stack` builds, so on a
+ * real cluster an override fails at `delegate_table`.
+ */
+export const VALIDATOR = tableValidator();
+
+/** Base: hands the runtime and hand log to the table validator (MagicBlock's TEE). */
 export function delegateTable(authority: PublicKey, config: PublicKey): TransactionInstruction {
   const t = tableAddresses(config);
   return buildIx("delegate_table", {
@@ -42,7 +50,7 @@ export function delegateTable(authority: PublicKey, config: PublicKey): Transact
     buffer_hand_log: delegateBufferPdaFromDelegatedAccountAndOwnerProgram(t.handLog, PROGRAM_ID),
     delegation_record_hand_log: delegationRecordPdaFromDelegatedAccount(t.handLog),
     delegation_metadata_hand_log: delegationMetadataPdaFromDelegatedAccount(t.handLog),
-    hand_log: t.handLog, validator: TEE_VALIDATOR, system_program: SystemProgram.programId,
+    hand_log: t.handLog, validator: VALIDATOR, system_program: SystemProgram.programId,
   });
 }
 
@@ -96,6 +104,12 @@ export function setKeeper(authority: PublicKey, config: PublicKey, keeper: Publi
     ? { runtime_permission: permissionPda(t.runtime), permission_program: PERMISSION_PROGRAM_ID, ephemeral_vault: MAGIC_PROGRAMS.ephemeralVault, magic_program: MAGIC_PROGRAMS.magicProgram }
     : { runtime_permission: null, permission_program: null, ephemeral_vault: null, magic_program: null };
   return buildIx("set_keeper", { authority, runtime: t.runtime, ...perAccs }, { keeper });
+}
+
+/** ADR 0008: the table's turn timer (0 = default 25 s, else 25..=120), between hands; base or PER. */
+export function setTurnSecs(authority: PublicKey, config: PublicKey, secs: number) {
+  const t = tableAddresses(config);
+  return buildIx("set_turn_secs", { authority, runtime: t.runtime }, { secs });
 }
 
 /**

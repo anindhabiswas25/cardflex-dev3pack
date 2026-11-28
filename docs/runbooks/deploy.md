@@ -13,9 +13,8 @@ is the Squads vault and every upgrade is a multisig proposal.
 3. Pick the build:
    - `pnpm deploy:devnet` builds the **test-deck variant**
      (`poc-test-deck`, needed by the privacy suite and handflow probes).
-   - A **public Devnet release must not contain the test deck**: build with
-     `anchor build` (default) and deploy that `.so` (P9 adds a release
-     script for this).
+   - A **public Devnet release must not contain the test deck**: run
+     `bash scripts/deploy-devnet.sh --release` for the default build, resumable upload and byte verification.
 4. If the account layout changed, existing tables won't decode: plan to
    close them first (players cash out).
 

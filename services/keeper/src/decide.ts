@@ -69,6 +69,13 @@ export type Ctx = {
   canRecycle?: boolean;
   /** CF-084: a recycle this keeper started didn't finish (resume it first). */
   recycling?: boolean;
+  /**
+   * ADR 0008 (arena tables): recycle an EMPTY table (no seat, no ledger) once
+   * its session has used this many commits. An arena world needs a run of
+   * free hands, so a half-used empty session would otherwise block the table
+   * forever (it only reaches SESSION_HAND_COMMITS with play). Unset = never.
+   */
+  recycleEmptyAt?: number;
 };
 
 /**
@@ -123,6 +130,11 @@ function phaseStep(rt: TableRuntime, c: Ctx): Step {
         if (rt.occupied !== 0) return { kind: "end_session" };
         if ((rt.departed & ~c.departedSynced) !== 0) return { kind: "commit_and_sync", reason: "departed" };
         return c.canRecycle ? { kind: "recycle" } : { kind: "wait", why: "session over: the table needs `cf-admin table recycle` (no operator key)" };
+      }
+      // ADR 0008: an empty arena table with a half-used session gets a fresh one.
+      if (c.recycleEmptyAt !== undefined && c.canRecycle && rt.occupied === 0 && c.ledgers === 0
+        && (rt.departed & ~c.departedSynced) === 0 && sessionCommits(rt) >= c.recycleEmptyAt) {
+        return { kind: "recycle" };
       }
       // Someone bought in during the last hand: seat them before the next one.
       if (c.waitingSeats?.length) return { kind: "join_waiting", seats: c.waitingSeats };

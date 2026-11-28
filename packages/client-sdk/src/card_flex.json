@@ -3906,6 +3906,71 @@
       ]
     },
     {
+      "name": "set_turn_secs",
+      "docs": [
+        "ADR 0008: the table authority sets this table's turn timer (0 = the",
+        "default `TURN_SECS`, else `MIN_TURN_SECS..=MAX_TURN_SECS`), only",
+        "between hands so a hand never changes its clock midway. Works on the",
+        "base layer and in PER; it touches no permission."
+      ],
+      "discriminator": [
+        46,
+        141,
+        49,
+        159,
+        230,
+        111,
+        138,
+        152
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "runtime"
+          ]
+        },
+        {
+          "name": "runtime",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101,
+                  45,
+                  114,
+                  117,
+                  110,
+                  116,
+                  105,
+                  109,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "runtime.config",
+                "account": "TableRuntime"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "secs",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "side_show_view",
       "docs": [
         "CF-022: Side Show view. `grant`: after an accepted Side Show between",
@@ -5397,6 +5462,11 @@
       "code": 6064,
       "name": "FreeCommitsUsed",
       "msg": "the session's free commits are used: only closing (or the authority) may commit"
+    },
+    {
+      "code": 6065,
+      "name": "BadTurnSecs",
+      "msg": "turn timer must be 0 (default 25 s) or 25 to 120 seconds"
     }
   ],
   "types": [
@@ -6357,6 +6427,14 @@
               "Set by `undelegate_table` (and `migrate_runtime`), never in PER play."
             ],
             "type": "u64"
+          },
+          {
+            "name": "turn_secs",
+            "docs": [
+              "ADR 0008: this table's turn timer in seconds; 0 = `TURN_SECS`.",
+              "Set by the table authority with `set_turn_secs`, between hands only."
+            ],
+            "type": "u16"
           }
         ]
       }

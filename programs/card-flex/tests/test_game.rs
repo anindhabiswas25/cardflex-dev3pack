@@ -88,6 +88,21 @@ pub fn empty_hand_log(runtime: Pubkey, config: Pubkey, bump: u8) -> Vec<u8> {
 
 /// A table with `seats` seats dealt by the real `deal_hand`, ready to bet.
 fn dealt_table(seats: u8, stacks: [u64; MAX_SEATS], seed: [u8; 32], rake: (u16, u64)) -> Table {
+    dealt_table_turn(seats, stacks, seed, rake, 0)
+}
+
+/// ADR 0008: the same, at a table with its own turn timer.
+fn dealt_table_with_turn_secs(seats: u8, stacks: [u64; MAX_SEATS], turn_secs: u16) -> Table {
+    dealt_table_turn(seats, stacks, [5; 32], (0, 0), turn_secs)
+}
+
+fn dealt_table_turn(
+    seats: u8,
+    stacks: [u64; MAX_SEATS],
+    seed: [u8; 32],
+    rake: (u16, u64),
+    turn_secs: u16,
+) -> Table {
     let mut svm = LiteSVM::new();
     svm.add_program(
         card_flex::id(),
@@ -160,6 +175,7 @@ fn dealt_table(seats: u8, stacks: [u64; MAX_SEATS], seed: [u8; 32], rake: (u16, 
         keeper: Pubkey::default(),
         credited: [0; MAX_SEATS],
         session_base_seq: 0,
+        turn_secs,
     };
     let mut data = Vec::new();
     rt.try_serialize(&mut data).unwrap();
@@ -634,7 +650,10 @@ fn runtime_byte_offsets() {
         u64::from_le_bytes(d[1332..1340].try_into().unwrap()),
         rt.session_base_seq
     );
-    assert_eq!(d.len(), 1340);
+    // ADR 0008: the table's turn timer after the session baseline.
+    assert_eq!(RUNTIME_TURN_SECS_OFFSET, 1340);
+    assert_eq!(u16::from_le_bytes([d[1340], d[1341]]), rt.turn_secs);
+    assert_eq!(d.len(), 1342);
 }
 
 /// CF-064: the state hash ignores commit bookkeeping but sees game state.
@@ -961,6 +980,99 @@ fn timeout(t: &mut Table) -> Result<u64, String> {
     );
     let payer = t.payer.insecure_clone();
     send(&mut t.svm, &[ix], &[&payer])
+}
+
+fn set_turn(t: &mut Table, signer: &Keypair, secs: u16) -> Result<u64, String> {
+    let ix = Instruction::new_with_bytes(
+        card_flex::id(),
+        &card_flex::instruction::SetTurnSecs { secs }.data(),
+        card_flex::accounts::SetTurnSecs {
+            authority: signer.pubkey(),
+            runtime: t.runtime,
+        }
+        .to_account_metas(None),
+    );
+    send(&mut t.svm, &[ix], &[signer])
+}
+
+/// ADR 0008: a table's own turn timer. Only the table authority sets it,
+/// only between hands, only 0 or 25..=120; the deal and every action except
+/// See use it, and a timeout before it is refused.
+#[test]
+fn table_turn_timer() {
+    let mut stacks = [0u64; MAX_SEATS];
+    stacks[..3].copy_from_slice(&[100 * BOOT; 3]);
+    let mut t = dealt_table(3, stacks, [5; 32], (0, 0));
+    let auth = Keypair::new();
+    t.svm.airdrop(&auth.pubkey(), 1_000_000_000).unwrap();
+    // Mid-hand: refused (the hand keeps its clock), even for the authority.
+    let mut acc = t.svm.get_account(&t.runtime).unwrap();
+    let mut rt = t.runtime();
+    rt.authority = auth.pubkey();
+    let mut d = Vec::new();
+    rt.try_serialize(&mut d).unwrap();
+    acc.data[..d.len()].copy_from_slice(&d);
+    t.svm.set_account(t.runtime, acc).unwrap();
+    let e = set_turn(&mut t, &auth, 75).unwrap_err();
+    assert!(e.contains("WrongPhase"), "{e}");
+    // Between hands (phase IDLE): bounds and authority.
+    let mut acc = t.svm.get_account(&t.runtime).unwrap();
+    let mut rt = t.runtime();
+    rt.phase = phase::IDLE;
+    let mut d = Vec::new();
+    rt.try_serialize(&mut d).unwrap();
+    acc.data[..d.len()].copy_from_slice(&d);
+    t.svm.set_account(t.runtime, acc).unwrap();
+    for bad in [1u16, 24, 121, 600] {
+        let e = set_turn(&mut t, &auth, bad).unwrap_err();
+        assert!(e.contains("BadTurnSecs"), "{bad}: {e}");
+    }
+    let stranger = Keypair::new();
+    t.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    assert!(set_turn(&mut t, &stranger, 75).is_err());
+    set_turn(&mut t, &auth, 75).unwrap();
+    assert_eq!(t.runtime().turn_secs, 75);
+    assert_eq!(t.runtime().turn_secs(), 75);
+    set_turn(&mut t, &auth, 0).unwrap();
+    assert_eq!(t.runtime().turn_secs(), TURN_SECS, "0 = default");
+    set_turn(&mut t, &auth, 120).unwrap();
+    set_turn(&mut t, &auth, 25).unwrap();
+    set_turn(&mut t, &auth, 75).unwrap();
+
+    // A fresh hand at a 75 s table: the deal and each action give 75 s.
+    let mut t2 = dealt_table_with_turn_secs(3, stacks, 75);
+    let start = now(&t2);
+    assert_eq!(
+        t2.runtime().turn_deadline,
+        start + 75,
+        "deal uses the table timer"
+    );
+    warp_to(&mut t2, start + TURN_SECS);
+    assert!(
+        timeout(&mut t2).unwrap_err().contains("TooEarly"),
+        "25 s isn't enough here"
+    );
+    warp_to(&mut t2, start + 74);
+    assert!(timeout(&mut t2).unwrap_err().contains("TooEarly"));
+    t2.act(0, Action::See).unwrap();
+    assert_eq!(
+        t2.runtime().turn_deadline,
+        start + 75,
+        "See doesn't buy time"
+    );
+    t2.act(0, Action::Chaal { amount: 2 * BOOT }).unwrap();
+    let t1 = now(&t2);
+    assert_eq!(
+        t2.runtime().turn_deadline,
+        t1 + 75,
+        "an action restarts 75 s"
+    );
+    warp_to(&mut t2, t1 + 75);
+    timeout(&mut t2).unwrap();
+    assert!(
+        !t2.runtime().game.seats[1].active,
+        "timeout = pack, as before"
+    );
 }
 
 /// CF-023: the turn timer. Too early fails; after 25 s anyone times out the

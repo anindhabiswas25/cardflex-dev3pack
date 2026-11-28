@@ -20,6 +20,7 @@
 //   (commits always pass MagicBlock's fee vault so the table's runtime pays; CF-057)
 import { readFileSync } from "node:fs";
 import { Agent } from "node:https";
+import { Agent as HttpAgent } from "node:http";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { DELEGATION_PROGRAM_ID, ENDPOINTS, PROGRAM_ID, loadVerifier, magicFeeVault, perConnection, perLogin, rpcTimeout, runtimePda, sizeOf, verifierWasmUrl } from "@card-flex/client-sdk";
 import { Store } from "@card-flex/api/store";
@@ -39,7 +40,9 @@ const perUrl = env.CARDFLEX_PER_RPC ?? ENDPOINTS.devnet.per;
 // CF-065: the keeper's own login (tables name it with `cf-admin table keeper`).
 const token = env.CARDFLEX_PER_TOKEN ?? (await perLogin(key, perUrl)).token;
 // CF-061: a small, explicit keep-alive pool; the PER throttles new connections per IP.
-const per = perConnection(token, perUrl, "confirmed", new Agent({ keepAlive: true, maxSockets: Number(env.PER_SOCKETS ?? 16) }));
+// (an http:// endpoint, e.g. the local stack, needs an http.Agent)
+const agentOpts = { keepAlive: true, maxSockets: Number(env.PER_SOCKETS ?? 16) };
+const per = perConnection(token, perUrl, "confirmed", perUrl.startsWith("https:") ? new Agent(agentOpts) : new HttpAgent(agentOpts));
 if (!env.CARDFLEX_PER_TOKEN) {
   const days = Math.min(Number(env.RELOGIN_DAYS ?? 20), 24); // setTimeout caps at ~24.8 days
   setTimeout(() => { console.log("token near expiry: exiting so the supervisor restarts the keeper with a fresh login"); process.exit(0); }, days * 86_400_000).unref();
@@ -57,6 +60,8 @@ const keeper = new Keeper({
   // CF-084 (ADR 0007): the operator key (authority of the tables it recycles).
   operator: env.CARDFLEX_OPERATOR_KEY ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(env.CARDFLEX_OPERATOR_KEY, "utf8")))) : undefined,
   perUrl,
+  // ADR 0008: arena tables only (a keeper that drives only arena tables sets it).
+  recycleEmptyAt: env.RECYCLE_EMPTY_AT ? Number(env.RECYCLE_EMPTY_AT) : undefined,
 });
 const tick = Number(env.TICK_MS ?? 500);
 

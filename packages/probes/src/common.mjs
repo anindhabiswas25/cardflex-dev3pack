@@ -170,6 +170,8 @@ export const RT = {
   // CF-020 rules and live hand (checked by tests/test_game.rs runtime_byte_offsets).
   boot: 866, rake_bps: 874, rake_cap: 876, rake_owed: 884, action_seq: 892, game: 900,
   side_show_viewers: 1140, side_show_hand_no: 1146, turn_deadline: 1154, button: 1162, seat_epoch: 1163, leaving: 1187, departed: 1188, salts_deadline: 1189, missed_salts: 1197, last_hand_end: 1203,
+  // CF-064..084 tail, then ADR 0008 (u16, 0 = 25 s default).
+  last_paid_commit: 1212, keeper: 1252, credited: 1284, session_base_seq: 1332, turn_secs: 1340,
 };
 // GameState offsets inside TableRuntime (absolute). Seats are 20 bytes each:
 // dealt, active, seen, blind_turns (1 each), stack u64, contributed u64.

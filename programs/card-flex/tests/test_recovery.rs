@@ -1611,3 +1611,39 @@ fn top_up_never_takes_the_live_stack_past_the_maximum_buy_in() {
     // (No vault reconciliation here: the 3,800,000 "won" above was written
     // straight into the runtime, with no losing player behind it.)
 }
+
+/// ADR 0008: migrating a runtime that already has `credited` (here the
+/// 1,340-byte CF-084 layout) keeps it, so a top-up paid but not yet applied
+/// stays pending instead of being counted as already in the stack.
+#[test]
+fn migration_keeps_a_pending_top_up() {
+    let mut t = setup(1);
+    let w0 = t.wallets[0].insecure_clone();
+    buy_in(&mut t, 0, 1_000_000).unwrap();
+    send_ix(vec![top_up_ix(&t, 0, 100_000, &w0)], &mut t.svm, &[&w0]).unwrap();
+    assert_eq!(ledger_state(&t, 0).buy_in, 1_100_000);
+    assert_eq!(runtime_state(&t).credited[0], 1_000_000, "top-up pending");
+    let mut acc = t.svm.get_account(&t.runtime).unwrap();
+    acc.data.truncate(1_340);
+    t.svm.set_account(t.runtime, acc).unwrap();
+    let payer = t.authority.insecure_clone();
+    let mut metas = card_flex::accounts::MigrateRuntime {
+        payer: payer.pubkey(),
+        config: t.config,
+        runtime: t.runtime,
+        system_program: system_program::ID,
+    }
+    .to_account_metas(None);
+    metas.push(AccountMeta::new_readonly(ledger(&t, 0), false));
+    let ix = Instruction::new_with_bytes(
+        card_flex::id(),
+        &card_flex::instruction::MigrateRuntime {}.data(),
+        metas,
+    );
+    send_ix(vec![ix], &mut t.svm, &[&payer]).unwrap();
+    let rt = runtime_state(&t);
+    assert_eq!(t.svm.get_account(&t.runtime).unwrap().data.len(), 1_342);
+    assert_eq!(rt.credited[0], 1_000_000, "still pending after migration");
+    assert_eq!(rt.turn_secs, 0, "new field starts at the default");
+    assert_eq!(rt.turn_secs(), TURN_SECS);
+}

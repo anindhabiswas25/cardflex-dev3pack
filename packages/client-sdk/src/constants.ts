@@ -4,6 +4,16 @@ import { PublicKey } from "@solana/web3.js";
 export const PROGRAM_ID = new PublicKey("4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL");
 /** The only validator a table may be delegated to (MagicBlock's TEE). */
 export const TEE_VALIDATOR = new PublicKey("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
+/**
+ * The validator that holds tables: MagicBlock's TEE validator, or (Node only)
+ * CARDFLEX_VALIDATOR for the LOCAL stack (scripts/local-stack.sh, same
+ * variable as the probes). The program accepts the local validator only in
+ * `local-stack` builds. Browsers always get the TEE validator.
+ */
+export function tableValidator(): PublicKey {
+  const v = typeof process !== "undefined" ? process.env?.CARDFLEX_VALIDATOR : undefined;
+  return v ? new PublicKey(v) : TEE_VALIDATOR;
+}
 export const DELEGATION_PROGRAM_ID = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
 export const PERMISSION_PROGRAM_ID = new PublicKey("ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1");
 export const VRF_PROGRAM_ID = new PublicKey("Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz");
@@ -34,6 +44,11 @@ export const SEEDS = {
 
 export const MAX_SEATS = 6;
 export const TURN_SECS = 25;
+/** ADR 0008: a table's own turn timer (`set_turn_secs`), 0 or 25..=120 s. */
+export const MIN_TURN_SECS = 25;
+export const MAX_TURN_SECS = 120;
+/** ADR 0008: seconds a player has to act at this table. */
+export const turnSecs = (rt: { turn_secs?: number }) => (rt.turn_secs ? rt.turn_secs : TURN_SECS);
 /** table.rs SALT_SECS: `start_hand` sets salts_deadline = start + SALT_SECS. */
 export const SALT_SECS = 30;
 /** CF-079 (table.rs LEAVE_WINDOW_SECS): no deal, so no boot, sooner than this after a hand starts. */

@@ -21,8 +21,15 @@ so="$root/target/deploy/card_flex.so"
 program_id="$(solana-keygen pubkey "$program_kp")"
 
 cd "$root"
-echo "== build (devnet POC variant)"
-anchor build -- --features poc-test-deck >/dev/null
+case "${1:-}" in
+  --release)
+    echo "== build (public Devnet, default features)"
+    anchor build >/dev/null
+    node -e 'const idl=require("./target/idl/card_flex.json"); if (idl.instructions.some(i=>["poc_deal","local_vrf_deal"].includes(i.name))) process.exit(1)'
+    ;;
+  "") echo "== build (devnet POC variant)"; anchor build -- --features poc-test-deck >/dev/null ;;
+  *) echo "usage: scripts/deploy-devnet.sh [--release]" >&2; exit 2 ;;
+esac
 size=$(stat -c %s "$so")
 echo "   program size: $size bytes"
 

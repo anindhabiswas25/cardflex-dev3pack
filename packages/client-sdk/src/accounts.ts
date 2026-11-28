@@ -41,6 +41,7 @@ export type TableRuntime = {
   /** CF-065: the keeper's read key (PublicKey.default = none) */ keeper: PublicKey;
   /** CF-076: per seat, how much of the ledger's deposits (buy_in) is already in `stacks` */ credited: bigint[];
   /** CF-084: commit_seq when the table last left the PER; commit_seq - session_base_seq = commits this session */ session_base_seq: bigint;
+  /** ADR 0008: this table's turn timer in seconds, 0 = TURN_SECS (use `turnSecs(rt)`) */ turn_secs: number;
 };
 export type TableConfig = {
   authority: PublicKey; table_id: bigint; max_seats: number; runtime: PublicKey; bump: number; status: number; validator: PublicKey;

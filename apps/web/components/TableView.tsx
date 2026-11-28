@@ -14,7 +14,6 @@ import { useWallet } from "@/lib/wallet";
 import { Sol } from "./Sol";
 import { BoardTable } from "./BoardTable";
 
-const TURN_SECS = 25;
 
 export function TableView({ tableId }: { tableId: string }) {
   const t = useTable(tableId);
@@ -64,7 +63,7 @@ export function TableView({ tableId }: { tableId: string }) {
   if (t.mode === "missing") return <Centered>No table at this address. <Link className="underline" href="/tables">Back to the lobby</Link></Centered>;
 
   const myTurn = t.seated && t.toAct !== null && t.toAct === t.mySeat;
-  const progress = Math.min(1, t.turnLeft / TURN_SECS);
+  const progress = Math.min(1, t.turnLeft / t.turnTotal);
   const openSeats = t.seats.filter((s) => s.status === "empty").map((s) => s.seat);
   const canJoin = t.mode === "spectator" && !!t.snap?.live && t.snap.cfg.status === 1 && openSeats.length > 0;
 

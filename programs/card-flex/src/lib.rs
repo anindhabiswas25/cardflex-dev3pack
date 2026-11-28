@@ -790,6 +790,21 @@ pub mod card_flex {
         Ok(())
     }
 
+    /// ADR 0008: the table authority sets this table's turn timer (0 = the
+    /// default `TURN_SECS`, else `MIN_TURN_SECS..=MAX_TURN_SECS`), only
+    /// between hands so a hand never changes its clock midway. Works on the
+    /// base layer and in PER; it touches no permission.
+    pub fn set_turn_secs(ctx: Context<SetTurnSecs>, secs: u16) -> Result<()> {
+        require!(
+            secs == 0 || (MIN_TURN_SECS..=MAX_TURN_SECS).contains(&secs),
+            CardFlexError::BadTurnSecs
+        );
+        let runtime = &mut ctx.accounts.runtime;
+        require!(runtime.phase == phase::IDLE, CardFlexError::WrongPhase);
+        runtime.turn_secs = secs;
+        Ok(())
+    }
+
     /// CF-067: grows a runtime made by an earlier program version to the
     /// current layout. The appended fields start at zero, which is their
     /// correct default (no paid commit yet, no keeper key). Permissionless:
@@ -849,6 +864,9 @@ pub mod card_flex {
         // top-up existed before this layout: `top_up` refuses old runtimes).
         // The table isn't delegated here, so these base ledgers are current.
         // Ledgers of every bought-in seat follow, in seat order.
+        // ADR 0008: only for layouts without `credited`. A runtime that has
+        // it keeps it: resetting it would drop a top-up not yet applied.
+        let has_credited = old_len > RUNTIME_CREDITED_OFFSET;
         let config = &ctx.accounts.config;
         let config_key = config.key();
         let seats: Vec<u8> = (0..MAX_SEATS as u8)
@@ -858,7 +876,7 @@ pub mod card_flex {
             ctx.remaining_accounts.len() == seats.len(),
             CardFlexError::BadLedger
         );
-        if !seats.is_empty() {
+        if !has_credited && !seats.is_empty() {
             let mut rt = Box::new(TableRuntime::try_deserialize(
                 &mut &info.try_borrow_data()?[..],
             )?);
@@ -1578,6 +1596,14 @@ pub mod card_flex {
         runtime.vrf_request_slot = Clock::get()?.slot;
         runtime.phase = phase::VRF_PENDING;
         let hand_no = runtime.hand_no;
+        // LOCAL STACK ONLY: the local stand-in (`local_vrf_deal`) answers, and
+        // it can't take requests off MagicBlock's queue, so queueing one per
+        // hand fills it after ~35 hands (AccountDataTooSmall). Every other
+        // build always sends the request below.
+        if cfg!(feature = "local-stack") {
+            let _ = hand_no;
+            return Ok(());
+        }
 
         let runtime_key = runtime.key();
         let mut metas = vec![
@@ -1626,52 +1652,39 @@ pub mod card_flex {
     /// Derives `seed` (spec §4) from the VRF output and every salt, and stores
     /// both in the private `DealerState`. The shuffle itself is CF-011.
     pub fn vrf_deal(ctx: Context<VrfDeal>, randomness: [u8; 32], hand_no: u64) -> Result<()> {
-        let runtime = &mut ctx.accounts.runtime;
-        require!(
-            runtime.phase == phase::VRF_PENDING,
-            CardFlexError::WrongPhase
-        );
-        require!(hand_no == runtime.hand_no, CardFlexError::StaleCallback);
-        let runtime_key = runtime.key();
-        let order: Vec<u8> = runtime.dealing_order[..runtime.dealing_count as usize].to_vec();
-        require!(
-            ctx.remaining_accounts.len() == order.len(),
-            CardFlexError::BadSalt
-        );
-        let mut salts = Vec::with_capacity(order.len());
-        for (&seat, acc) in order.iter().zip(ctx.remaining_accounts) {
-            require!(
-                stamped(acc, SALT_TAG, &runtime_key, Some(seat)),
-                CardFlexError::BadSalt
-            );
-            let data = acc.try_borrow_data()?;
-            require!(
-                data[41..49] == runtime.hand_no.to_le_bytes(),
-                CardFlexError::BadSalt
-            );
-            let mut salt = [0u8; 32];
-            salt.copy_from_slice(&data[49..81]);
-            // Security review: the salt used must be exactly the committed one.
-            require!(
-                fairness_core::salt_commitment::<SolSha256>(&runtime.hand_ctx, seat, &salt)
-                    == runtime.salt_commitments[seat as usize],
-                CardFlexError::BadSalt
-            );
-            salts.push(salt);
-        }
-        let seed = fairness_core::shuffle_seed::<SolSha256>(&runtime.hand_ctx, &randomness, &salts);
-        require!(
-            stamped(&ctx.accounts.dealer, DEALER_TAG, &runtime_key, None),
-            CardFlexError::BadDealer
-        );
-        {
-            let mut d = ctx.accounts.dealer.try_borrow_mut_data()?;
-            d[40..48].copy_from_slice(&runtime.hand_no.to_le_bytes());
-            d[DEALER_VRF_OFFSET..DEALER_VRF_OFFSET + 32].copy_from_slice(&randomness);
-            d[DEALER_SEED_OFFSET..DEALER_SEED_OFFSET + 32].copy_from_slice(&seed);
-        }
-        runtime.phase = phase::SEEDED;
-        Ok(())
+        let runtime_key = ctx.accounts.runtime.key();
+        let dealer = ctx.accounts.dealer.to_account_info();
+        seed_from_randomness(
+            &mut ctx.accounts.runtime,
+            runtime_key,
+            &dealer,
+            ctx.remaining_accounts,
+            randomness,
+            hand_no,
+        )
+    }
+
+    /// LOCAL STACK ONLY (feature `local-stack`, never in a Devnet or real
+    /// build): MagicBlock's local tools can't fulfil the ephemeral VRF queue
+    /// (its local copy belongs to MagicBlock's oracle key), so a local oracle
+    /// key delivers the randomness here, through exactly the same checks and
+    /// seed derivation as `vrf_deal`. Salt accounts follow in dealing order.
+    #[cfg(feature = "local-stack")]
+    pub fn local_vrf_deal(
+        ctx: Context<LocalVrfDeal>,
+        randomness: [u8; 32],
+        hand_no: u64,
+    ) -> Result<()> {
+        let runtime_key = ctx.accounts.runtime.key();
+        let dealer = ctx.accounts.dealer.to_account_info();
+        seed_from_randomness(
+            &mut ctx.accounts.runtime,
+            runtime_key,
+            &dealer,
+            ctx.remaining_accounts,
+            randomness,
+            hand_no,
+        )
     }
 
     // ---------- CF-011 shuffle and deal (PER) ----------
@@ -1758,7 +1771,7 @@ pub mod card_flex {
         runtime.action_seq = 0;
         runtime.turn_deadline = Clock::get()?
             .unix_timestamp
-            .checked_add(TURN_SECS)
+            .checked_add(runtime.turn_secs())
             .ok_or(CardFlexError::Overflow)?;
         Ok(())
     }
@@ -2273,6 +2286,73 @@ pub struct VrfDeal<'info> {
     pub dealer: UncheckedAccount<'info>,
 }
 
+/// `local_vrf_deal` (feature `local-stack` only): the local oracle key.
+#[cfg(feature = "local-stack")]
+#[derive(Accounts)]
+pub struct LocalVrfDeal<'info> {
+    #[account(address = LOCAL_VRF_ORACLE)]
+    pub oracle: Signer<'info>,
+    #[account(mut, seeds = [RUNTIME_SEED, runtime.config.as_ref()], bump = runtime.bump)]
+    pub runtime: Box<Account<'info, TableRuntime>>,
+    /// CHECK: the table's ephemeral dealer, checked in the handler (`stamped`).
+    #[account(mut)]
+    pub dealer: UncheckedAccount<'info>,
+}
+
+/// The VRF result for a hand: checks the salts against their commitments,
+/// derives the private seed and stores it in the dealer (spec §5). Shared by
+/// the real callback (`vrf_deal`) and the local-stack stand-in.
+fn seed_from_randomness(
+    runtime: &mut TableRuntime,
+    runtime_key: Pubkey,
+    dealer: &AccountInfo<'_>,
+    salt_accounts: &[AccountInfo<'_>],
+    randomness: [u8; 32],
+    hand_no: u64,
+) -> Result<()> {
+    require!(
+        runtime.phase == phase::VRF_PENDING,
+        CardFlexError::WrongPhase
+    );
+    require!(hand_no == runtime.hand_no, CardFlexError::StaleCallback);
+    let order: Vec<u8> = runtime.dealing_order[..runtime.dealing_count as usize].to_vec();
+    require!(salt_accounts.len() == order.len(), CardFlexError::BadSalt);
+    let mut salts = Vec::with_capacity(order.len());
+    for (&seat, acc) in order.iter().zip(salt_accounts) {
+        require!(
+            stamped(acc, SALT_TAG, &runtime_key, Some(seat)),
+            CardFlexError::BadSalt
+        );
+        let data = acc.try_borrow_data()?;
+        require!(
+            data[41..49] == runtime.hand_no.to_le_bytes(),
+            CardFlexError::BadSalt
+        );
+        let mut salt = [0u8; 32];
+        salt.copy_from_slice(&data[49..81]);
+        // Security review: the salt used must be exactly the committed one.
+        require!(
+            fairness_core::salt_commitment::<SolSha256>(&runtime.hand_ctx, seat, &salt)
+                == runtime.salt_commitments[seat as usize],
+            CardFlexError::BadSalt
+        );
+        salts.push(salt);
+    }
+    let seed = fairness_core::shuffle_seed::<SolSha256>(&runtime.hand_ctx, &randomness, &salts);
+    require!(
+        stamped(dealer, DEALER_TAG, &runtime_key, None),
+        CardFlexError::BadDealer
+    );
+    {
+        let mut d = dealer.try_borrow_mut_data()?;
+        d[40..48].copy_from_slice(&runtime.hand_no.to_le_bytes());
+        d[DEALER_VRF_OFFSET..DEALER_VRF_OFFSET + 32].copy_from_slice(&randomness);
+        d[DEALER_SEED_OFFSET..DEALER_SEED_OFFSET + 32].copy_from_slice(&seed);
+    }
+    runtime.phase = phase::SEEDED;
+    Ok(())
+}
+
 /// True if `acc` is this table's ephemeral account of the given kind: owned
 /// by this program and stamped when it was opened with `tag`, the runtime's
 /// key and (per-seat accounts) the seat. Only the `open_*` instructions write
@@ -2606,7 +2686,7 @@ fn apply_game_action(
     if action != Action::See {
         runtime.turn_deadline = Clock::get()?
             .unix_timestamp
-            .checked_add(TURN_SECS)
+            .checked_add(runtime.turn_secs())
             .ok_or(CardFlexError::Overflow)?;
     }
     Ok(())
@@ -2818,4 +2898,6 @@ pub enum CardFlexError {
     SessionNotOver,
     #[msg("the session's free commits are used: only closing (or the authority) may commit")]
     FreeCommitsUsed,
+    #[msg("turn timer must be 0 (default 25 s) or 25 to 120 seconds")]
+    BadTurnSecs,
 }

@@ -20,14 +20,17 @@ import { checkVault, createTable, delegateTable, openTablePer, closeTablePer, se
 import { Keeper } from "../src/keeper.ts";
 
 const HANDS = Number(process.env.HANDS ?? 3);
-const admin = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(`${homedir()}/.config/cardflex/devnet-deployer.json`, "utf8"))));
-const base = new Connection(ENDPOINTS.devnet.base, "confirmed");
+// Devnet by default; the local stack with CARDFLEX_BASE_RPC / CARDFLEX_PER_RPC / CARDFLEX_ADMIN_KEY
+// (and CARDFLEX_VALIDATOR for delegate_table), e.g. from the local-stack local.env.
+const admin = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(process.env.CARDFLEX_ADMIN_KEY ?? `${homedir()}/.config/cardflex/devnet-deployer.json`, "utf8"))));
+const base = new Connection(process.env.CARDFLEX_BASE_RPC ?? ENDPOINTS.devnet.base, "confirmed");
+const perUrl = process.env.CARDFLEX_PER_RPC ?? ENDPOINTS.devnet.per;
 const checks: [string, boolean, string?][] = [];
 const check = (name: string, ok: boolean, note?: string) => { checks.push([name, ok, note]); console.log(`${ok ? "✓" : "✗"} ${name}${note ? ` (${note})` : ""}`); };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** PER logins time out now and then on Devnet (connect timeouts): retry. */
 async function login(k: Keypair): Promise<Connection> {
-  for (let a = 1; ; a++) { try { return perConnection((await perLogin(k)).token); } catch (e) { if (a >= 5) throw e; await sleep(2000 * a); } }
+  for (let a = 1; ; a++) { try { return perConnection((await perLogin(k, perUrl)).token, perUrl); } catch (e) { if (a >= 5) throw e; await sleep(2000 * a); } }
 }
 
 async function send(conn: Connection, ixs: TransactionInstruction[], signers: Keypair[], skipPreflight = false) {

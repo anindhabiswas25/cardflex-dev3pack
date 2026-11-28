@@ -6,6 +6,7 @@
 //   cf-admin global show
 //   cf-admin global set [--treasury <pk>] [--max-rake-bps N] [--pause | --unpause]
 //   cf-admin global sync-authority    settings authority := program upgrade authority (multisig handover, CF-056)
+//   cf-admin arena pool add <config> <arena|human> | list | retire <config> (CARDFLEX_ARENA_POOL)
 //   cf-admin tables
 //   cf-admin token                    PER read token of YOUR key (valid ~30 days). Prefer `table keeper`:
 //                                     the keeper then logs in with its own key and no authority
@@ -25,6 +26,8 @@
 //                                     holds the table authority (CARDFLEX_OPERATOR_KEY)
 //   cf-admin table keeper <config> <pubkey|none>   the keeper's own read key (CF-065): a reader of
 //                                     the runtime only, never of cards, salts or the seed
+//   cf-admin table turn <config> <secs|default>   ADR 0008: this table's turn timer (25..120 s;
+//                                     arena tables for AI agents use ~75). Between hands only
 //   cf-admin table migrate <config>   grow a runtime made by an older program (1,212 / 1,252 bytes) to
 //                                     the current layout (CF-067). Base layer only: a live table made
 //                                     before 2026-11-20 can't be migrated; its players leave by
@@ -50,12 +53,13 @@ import { Connection, Keypair, PublicKey, SystemProgram, Transaction, type Transa
 import {
   DELEGATION_PROGRAM_ID, ENDPOINTS, PROGRAM_ID, TABLE_STATUS, decodeGlobal, decodeLedger, decodeRuntime, decodeTableConfig,
   globalPda, perConnection, perLogin, sizeOf, tableAddresses, magicFeeVault, verifyTee,
-  cashOut, delegationRecordPda, syncHand, isProgramError,
+  cashOut, delegationRecordPda, syncHand, isProgramError, MIN_TURN_SECS, MAX_TURN_SECS, TURN_SECS, turnSecs,
 } from "@card-flex/client-sdk";
 import { sendAndConfirm } from "@card-flex/client-sdk";
 import { recycleTable } from "./recycle.ts";
-import { checkVault, closeTablePer, createTable, delegateTable, migrateRuntime, openTablePer, setKeeper, sweepRake, syncGlobalAuthority, updateGlobal } from "./admin.ts";
+import { checkVault, closeTablePer, createTable, delegateTable, migrateRuntime, openTablePer, setKeeper, setTurnSecs, sweepRake, syncGlobalAuthority, updateGlobal } from "./admin.ts";
 import { keeperAlerts, scan, teeAlerts } from "./watch.ts";
+import { ArenaPool } from "@card-flex/client-sdk/arena-pool";
 import { parseArgs } from "./args.ts";
 
 const { flag, opt, pos } = parseArgs(process.argv.slice(2));
@@ -108,6 +112,21 @@ async function readTable(config: PublicKey) {
 
 async function main() {
   const [area, cmd, arg] = pos;
+  if (area === "arena" && cmd === "pool") {
+    const path = process.env.CARDFLEX_ARENA_POOL ?? fail("set CARDFLEX_ARENA_POOL to the operator pool database path");
+    if (arg !== "add" && arg !== "retire" && arg !== "list") return fail("use arena pool add, retire or list");
+    const address = arg === "list" ? undefined : new PublicKey(pos[3] ?? fail("supply the table config address"));
+    const mode = pos[4];
+    if (arg === "add" && mode !== "arena" && mode !== "human") return fail("supply mode arena or human");
+    if (dry && address) return console.log(arg, address.toBase58(), mode ?? "");
+    const pool = new ArenaPool(path, arg === "list");
+    try {
+      if (arg === "add" && address && (mode === "arena" || mode === "human")) pool.add(address, mode);
+      if (arg === "retire" && address) pool.retire(address);
+      for (const row of pool.list()) console.log(row.address, row.mode);
+    } finally { pool.close(); }
+    return;
+  }
   if (area === "global" && cmd === "show") {
     const g = await base.getAccountInfo(globalPda());
     if (!g) return console.log("GlobalConfig not created yet (cf-admin needs the program's upgrade authority: probes' ensureGlobal)");
@@ -156,6 +175,15 @@ async function main() {
         keeper: keeperPk,
         balance: keeperPk ? BigInt(await base.getBalance(new PublicKey(keeperPk)).catch(() => Number.MAX_SAFE_INTEGER)) : undefined,
       }));
+      const faucetPk = process.env.CARDFLEX_ARENA_FAUCET_PUBKEY;
+      if (faucetPk) {
+        const floor = BigInt(process.env.ARENA_FAUCET_MIN_LAMPORTS ?? "100000000");
+        const balance = await base.getBalance(new PublicKey(faucetPk)).catch(() => null);
+        if (balance === null || BigInt(balance) < floor) alerts.push({
+          level: "critical", code: "ARENA_FAUCET", table: faucetPk,
+          detail: balance === null ? "faucet balance unavailable" : `faucet has ${balance} lamports, below ${floor}`,
+        });
+      }
       const at = new Date().toISOString();
       if (!alerts.length) console.log(`${at} ok: no alarms for ${authority.toBase58()}`);
       for (const a of alerts) console.log(`${at} ${a.level.toUpperCase()} ${a.code} ${a.table} ${a.detail}`);
@@ -210,12 +238,20 @@ async function main() {
   if (area === "table" && arg) {
     const config = new PublicKey(arg);
     if (cmd === "status") {
-      const { t, cfg, rt, live } = await readTable(config);
+      const { t, cfg, rt: committed, live } = await readTable(config);
+      // A live table's current runtime is in PER (the base copy is the last
+      // commit); the authority is a runtime member, so read it there.
+      let rt = committed, source = "base (last commit)";
+      if (live && !dry) {
+        const per = perConnection((await perLogin(signer(), perUrl)).token, perUrl);
+        const info = await per.getAccountInfo(t.runtime).catch(() => null);
+        if (info) { rt = decodeRuntime(info.data); source = "PER (live)"; }
+      }
       console.log({
         table: config.toBase58(), live, status: cfg.status === 1 ? "active" : "refunded", maxSeats: cfg.max_seats,
         buyIn: [String(cfg.min_buy_in), String(cfg.max_buy_in)], seatedLedgers: cfg.seated.toString(2), lastSyncTime: new Date(Number(cfg.last_sync_time) * 1000).toISOString(),
         rake: { synced: String(cfg.synced_rake), swept: String(cfg.rake_swept) },
-        runtime: rt && { phase: rt.phase, handNo: String(rt.hand_no), occupied: rt.occupied.toString(2), boot: String(rt.boot), button: rt.button, commitSeq: String(rt.commit_seq) },
+        runtime: rt && { source, phase: rt.phase, handNo: String(rt.hand_no), occupied: rt.occupied.toString(2), boot: String(rt.boot), button: rt.button, commitSeq: String(rt.commit_seq), turnSecs: turnSecs(rt) },
         vault: t.vault.toBase58(),
       });
       return;
@@ -302,6 +338,19 @@ async function main() {
       if (live) await send(perConnection(dry ? null : (await perLogin(kp, perUrl)).token, perUrl), [ix], kp, "set_keeper (PER)", { skipPreflight: true });
       else await send(base, [ix], kp, "set_keeper");
       console.log(keeper.equals(PublicKey.default) ? "keeper read key cleared" : `keeper ${keeper.toBase58()} can read this table's runtime (start it without CARDFLEX_PER_TOKEN)`);
+      return;
+    }
+    if (cmd === "turn") {
+      const kp = signer();
+      const v = pos[3] ?? fail("usage: cf-admin table turn <config> <secs|default>");
+      const secs = v === "default" ? 0 : Number(v);
+      if (!Number.isInteger(secs) || (secs !== 0 && (secs < MIN_TURN_SECS || secs > MAX_TURN_SECS))) return fail(`turn timer must be ${MIN_TURN_SECS}..${MAX_TURN_SECS} seconds or "default"`);
+      const { live } = await readTable(config);
+      const ix = setTurnSecs(kp.publicKey, config, secs);
+      // A live table's runtime is in PER; the change waits for the gap between hands (WrongPhase mid-hand).
+      if (live) await send(perConnection(dry ? null : (await perLogin(kp, perUrl)).token, perUrl), [ix], kp, "set_turn_secs (PER)", { skipPreflight: true });
+      else await send(base, [ix], kp, "set_turn_secs");
+      console.log(`turn timer ${secs === 0 ? `default (${TURN_SECS} s)` : `${secs} s`}`);
       return;
     }
     if (cmd === "settle") {

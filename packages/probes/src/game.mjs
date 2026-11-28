@@ -74,6 +74,10 @@ try {
     await send(tee, [ix("request_shuffle", [w(keeper.publicKey, true), w(runtime), r(dealer), w(EPHEMERAL_QUEUE), r(programIdentity), r(VRF_PROGRAM_ID), r(SYSVAR_SLOT_HASHES_PUBKEY), r(SystemProgram.programId)])], [keeper], { skipPreflight: true });
     const seeded = await waitFor(async () => ((await t.readRuntime())[RT.phase] === PHASE.SEEDED ? true : null), 60_000, 100);
     if (!check(`hand ${h}`, "VRF callback arrives", true, !!seeded.value)) break;
+    // CF-079: no deal before start + LEAVE_WINDOW_SECS (5); start = salts_deadline - SALT_SECS (30).
+    // Devnet's salts + VRF always took longer; a local stack is faster.
+    const dealAt = Number((await t.readRuntime()).readBigInt64LE(RT.salts_deadline)) - 30 + 5;
+    while (Date.now() / 1000 < dealAt + 0.5) await sleep(200);
     await send(tee, [ix("deal_hand", [r(keeper.publicKey, true), w(runtime), w(dealer), ...order.map((s) => w(hands[s]))])], [keeper], { skipPreflight: true });
     d = await t.readRuntime();
     check(`hand ${h}`, "dealt", PHASE.DEALT, d[RT.phase]);
