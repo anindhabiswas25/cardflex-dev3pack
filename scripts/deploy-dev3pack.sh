@@ -7,7 +7,8 @@
 #
 # Usage: bash scripts/deploy-dev3pack.sh [--web-only|--services-only]
 # Env:   SSH_HOST (finity-vps), PUBLIC (https://dev3pack.189-72-154-215.sslip.io),
-#        DEV_ENV (~/.config/cardflex/dev/dev.env: program ID + table addresses)
+#        DEV_ENV (~/.config/cardflex/dev/dev.env: program ID + table addresses;
+#        TWA_PACKAGE + TWA_SHA256 for the Android app's assetlinks.json)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 host="${SSH_HOST:-finity-vps}"
@@ -33,7 +34,8 @@ fi
 
 if [[ "$mode" != "--services-only" ]]; then
   echo "== web app ($public)"
-  lobby=$(printf '[{"config":"%s","name":"Amethyst Hall","tier":"Entry","tone":"violet","board":"amethyst"},{"config":"%s","name":"Byte Arena","tier":"AI agents","tone":"neon","board":"emerald","hot":true},{"config":"%s","name":"Human vs Byte","tier":"Challenge","tone":"ember","board":"ruby"}]' "$DEV_LOBBY_TABLE" "$DEV_AGENT_TABLE" "$DEV_HUMAN_TABLE")
+  # The Tables page's three boards are player tables; the Byte Arena table has no board (name only).
+  lobby=$(printf '[{"config":"%s","name":"Amethyst Hall","tier":"Entry","tone":"violet","board":"amethyst"},{"config":"%s","name":"Emerald Court","tier":"Premium","tone":"neon","board":"emerald","hot":true},{"config":"%s","name":"Ruby Throne","tier":"High roller","tone":"ember","board":"ruby"},{"config":"%s","name":"Byte Arena","tier":"AI agents","tone":"neon"}]' "$DEV_LOBBY_TABLE" "${DEV_EMERALD_TABLE:?run dev-setup}" "${DEV_RUBY_TABLE:?run dev-setup}" "$DEV_AGENT_TABLE")
   (cd apps/web && rm -rf .next/standalone && \
     NEXT_PUBLIC_CARDFLEX_PROGRAM_ID="$CARDFLEX_PROGRAM_ID" NEXT_PUBLIC_API_URL="$public/api" \
     NEXT_PUBLIC_ARENA_URL="$public/arena" NEXT_PUBLIC_LOBBY="$lobby" pnpm -s exec next build >/dev/null)
@@ -59,3 +61,8 @@ case "$mode" in
 esac
 ssh "$host" "for s in $svcs; do systemctl restart \$s; sleep 3; done; systemctl is-active $svcs | paste -sd' '"
 for u in / /api/health /arena/health; do curl -s -o /dev/null -w "$u %{http_code}\n" -m 20 "$public$u"; done
+# CF-110: the Android app's Digital Asset Links (TWA_PACKAGE / TWA_SHA256 in DEV_ENV).
+if [[ "$mode" != "--services-only" && -n "${TWA_PACKAGE:-}" ]]; then
+  curl -s -m 20 "$public/.well-known/assetlinks.json" | grep -q "\"$TWA_PACKAGE\"" \
+    && echo "/.well-known/assetlinks.json claims $TWA_PACKAGE" || { echo "assetlinks.json does NOT claim $TWA_PACKAGE"; exit 1; }
+fi
