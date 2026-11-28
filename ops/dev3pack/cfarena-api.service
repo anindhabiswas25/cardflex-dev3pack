@@ -1,0 +1,24 @@
+[Unit]
+Description=Card Flex dev3pack: indexer + API (:4140)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=cfarena
+WorkingDirectory=/opt/cfarena
+EnvironmentFile=-/etc/cfarena/stack.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node --no-deprecation /opt/cfarena/bin/api.mjs
+Restart=always
+RestartSec=5
+MemoryMax=300M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+Environment=PORT=4140 HOST=127.0.0.1
+StateDirectory=cfarena
+ReadOnlyPaths=/var/lib/cfarena-records
+
+[Install]
+WantedBy=multi-user.target

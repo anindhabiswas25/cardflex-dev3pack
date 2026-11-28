@@ -1,0 +1,24 @@
+[Unit]
+Description=Card Flex dev3pack: house bots (127.0.0.1:4342)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=cfarena-bots
+WorkingDirectory=/opt/cfarena
+EnvironmentFile=-/etc/cfarena/bots.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node --no-deprecation /opt/cfarena/bin/bots.mjs
+Restart=always
+RestartSec=5
+MemoryMax=250M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=cfarena-bots
+StateDirectoryMode=0700
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

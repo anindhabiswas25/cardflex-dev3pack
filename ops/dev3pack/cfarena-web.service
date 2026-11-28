@@ -1,0 +1,23 @@
+[Unit]
+Description=Card Flex dev3pack: web app (:3140)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=cfarena
+
+EnvironmentFile=-/etc/cfarena/web.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node /opt/cfarena/web/apps/web/server.js
+Restart=always
+RestartSec=5
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+WorkingDirectory=/opt/cfarena/web/apps/web
+Environment=PORT=3140 HOSTNAME=127.0.0.1
+
+[Install]
+WantedBy=multi-user.target

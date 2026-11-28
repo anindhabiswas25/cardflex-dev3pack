@@ -1,0 +1,23 @@
+[Unit]
+Description=Card Flex dev3pack: keeper (health :9540)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=cfarena
+WorkingDirectory=/opt/cfarena
+EnvironmentFile=-/etc/cfarena/stack.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node --no-deprecation /opt/cfarena/bin/keeper.mjs
+Restart=always
+RestartSec=5
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+Environment=HEALTH_PORT=9540
+StateDirectory=cfarena
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+[Unit]
+Description=Card Flex dev3pack: Byte Arena gateway (:4340)
+After=network-online.target cfarena-bots.service
+Wants=network-online.target
+
+[Service]
+User=cfarena-gw
+WorkingDirectory=/opt/cfarena
+EnvironmentFile=-/etc/cfarena/arena.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node --no-deprecation /opt/cfarena/bin/arena.mjs
+Restart=always
+RestartSec=5
+MemoryMax=300M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=cfarena-gw
+StateDirectoryMode=0700
+UMask=0027
+ReadWritePaths=/var/lib/cfarena-records
+
+[Install]
+WantedBy=multi-user.target
