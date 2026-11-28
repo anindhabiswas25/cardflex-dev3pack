@@ -9,7 +9,7 @@ import {
 } from "@card-flex/client-sdk";
 import { indexHand } from "@card-flex/api/indexer";
 import type { Store } from "@card-flex/api/store";
-import { recycleTable, openTable } from "@card-flex/admin/recycle";
+import { recycleTable, openTable, repairTable } from "@card-flex/admin/recycle";
 import type { Verifier } from "@card-flex/client-sdk";
 import { decide, inProgress, viewerPairs, type Step } from "./decide.ts";
 
@@ -277,6 +277,12 @@ export class Keeper {
           st.progressAt = Date.now();
           await this.send(this.o.per, [abortLostHand({ payer, config, dealingOrder: step.order })], step.kind);
           this.log(`${short} hand #${rt.hand_no} aborted: its secret state was lost (counted in cancelled_hands)`);
+          // Holding the table authority, re-create what was lost now (the table
+          // is IDLE until the next start_hand), or every later hand stalls too.
+          if (this.o.operator && rt.authority.equals(this.o.operator.publicKey)) {
+            await repairTable({ base: this.o.base, perUrl: this.o.perUrl ?? "https://devnet-tee.magicblock.app", authority: this.o.operator, config, log: (m: string) => this.log(`${short} ${m}`) })
+              .catch((e) => this.log(`${short} repair failed: ${String((e as Error).message ?? e).slice(0, 160)} (run cf-admin table repair)`));
+          }
           break;
         case "deal_hand": await this.send(this.o.per, [dealHand({ payer, config, dealingOrder: step.order })], step.kind); break;
         case "grant_view": await this.send(this.o.per, [sideShowView({ payer, config, seatA: step.a, seatB: step.b, grant: true })], step.kind); break;

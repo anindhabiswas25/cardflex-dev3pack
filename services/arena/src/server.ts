@@ -63,7 +63,9 @@ export function arenaHandler(arena: Arena) {
         callsign: String(b.callsign ?? b.agentName ?? ""), startKey: b.startKey === undefined ? undefined : String(b.startKey), world: b.world === undefined ? "" : String(b.world),
         hands: b.hands as number, agents: b.agents as number, bots: b.bots as number, mode,
       });
-      return { status: 200, body: { runId: r.runId, apiKey: r.apiKey, state: r.state } };
+      // The state's fields at the top level too: Byte reads multi.worldId, the
+      // roster and the lobby's "waiting" straight from the start response.
+      return { status: 200, body: { ...r.state, runId: r.runId, apiKey: r.apiKey, state: r.state } };
     }
     if (m === "GET" && p === "/v1/state") return { status: 200, body: await arena.state(auth(req).run_id, waitMs(url)) };
     if (m === "POST" && p === "/v1/wait") {

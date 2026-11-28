@@ -28,16 +28,27 @@ export const RECYCLE_RESERVE = 12_000_000n;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Right after a (re)delegation the PER can still refuse writes to the table's
+// accounts for a moment ("Immutable"): the transaction was rejected and did
+// nothing, so it is safe to send again. Seen 2026-11-28: a recycle lost its
+// dealer this way and every later hand stalled at request_shuffle (BadDealer).
+const NOT_YET_WRITABLE = /Immutable/;
+
 async function sendEach(conn: Connection, ixs: TransactionInstruction[], kp: Keypair, label: (i: number) => string, log: (m: string) => void, tolerate: RegExp) {
   let ok = 0;
   for (const [i, ix] of ixs.entries()) {
-    try {
-      await sendAndConfirm(conn, [ix], [kp], { skipPreflight: true, retries: 2, backoffMs: 1_500 });
-      ok++;
-    } catch (e) {
-      const m = String((e as Error).message ?? e);
-      // Accounts that survive a close (permissions in PER) or don't exist any more fail harmlessly.
-      if (!tolerate.test(m)) log(`  ${label(i)}: ${m.slice(0, 140)}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await sendAndConfirm(conn, [ix], [kp], { skipPreflight: true, retries: 2, backoffMs: 1_500 });
+        ok++;
+        break;
+      } catch (e) {
+        const m = String((e as Error).message ?? e);
+        if (NOT_YET_WRITABLE.test(m) && attempt < 6) { await sleep(2_000 * attempt); continue; }
+        // Accounts that survive a close (permissions in PER) or don't exist any more fail harmlessly.
+        if (!tolerate.test(m)) log(`  ${label(i)}: ${m.slice(0, 140)}${NOT_YET_WRITABLE.test(m) ? " (still refused after retries: run `cf-admin table repair`)" : ""}`);
+        break;
+      }
     }
   }
   return ok;
@@ -88,6 +99,21 @@ export async function openTable(o: RecycleOpts) {
   // and are created again. Same as `table open` + `table repair`.
   const made = await sendEach(per, openTablePer(o.authority.publicKey, o.config, cfg.max_seats), o.authority, (i) => `open step ${i + 1}`, log, /InvalidAccountData|already in use/i);
   log(`opened ${o.config.toBase58().slice(0, 8)}: ${made} PER account(s) created`);
+}
+
+/**
+ * Re-create missing dealer / seat hand / salt accounts (CF-053, `cf-admin
+ * table repair`). Only between hands (IDLE). They are private, so we can't
+ * see which are missing: each open is tried; an existing one fails harmlessly.
+ */
+export async function repairTable(o: RecycleOpts): Promise<number> {
+  const log = o.log ?? (() => {});
+  const cfg = decodeTableConfig((await o.base.getAccountInfo(o.config))!.data);
+  const per = perConnection((await perLogin(o.authority, o.perUrl)).token, o.perUrl);
+  // The first two opens are the runtime and hand-log permissions (delegated, never lost).
+  const made = await sendEach(per, openTablePer(o.authority.publicKey, o.config, cfg.max_seats).slice(2), o.authority, (i) => (i === 0 ? "dealer" : `${i % 2 ? "seat hand" : "salt"} ${Math.floor((i - 1) / 2)}`), log, /InvalidAccountData|already in use/i);
+  log(`repair ${o.config.toBase58().slice(0, 8)}: ${made} account(s) re-created`);
+  return made;
 }
 
 /** Close, then open: a new session with a fresh free-commit budget. */

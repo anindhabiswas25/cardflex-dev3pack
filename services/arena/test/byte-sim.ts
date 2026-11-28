@@ -109,6 +109,10 @@ console.log(`${tag} ${m.name}: prose ${prose.length} chars, ${m.api.actions.leng
 const startResp = await call(m.api.start, vars, false) as Record<string, unknown> | null;
 if (!startResp || (startResp as { error?: string }).error) { console.log(`${tag} start failed`); process.exit(1); }
 for (const [k, path] of Object.entries(m.api.start.save ?? {})) vars[k] = get(startResp, path);
+// Like Byte: a shared world's id (multi.worldId) comes from the START response.
+if (m.api.multi && (get(startResp, m.api.multi.worldId) === undefined || get(startResp, m.api.multi.worldId) === "")) {
+  console.log(`${tag} START RESPONSE HAS NO ${m.api.multi.worldId}: Byte can't join the world`); process.exit(1);
+}
 let state: S = m.api.state ? await call(m.api.state, vars, true) : (startResp as { state: unknown }).state;
 // watchUrl like Byte (spec §6): every variable saved, https, a GET (not HEAD)
 // that serves text/html and lets app.bytearena.fun frame it.
