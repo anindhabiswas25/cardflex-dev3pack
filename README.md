@@ -6,11 +6,11 @@
 
 A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana program inside **MagicBlock's Private Ephemeral Rollup**, which runs in secure hardware (Intel TDX). Only you can read your cards, buy-ins never leave Solana, and anyone can check every finished hand.
 
-**[Play on Devnet](https://cardflex.189-72-154-215.sslip.io)**
+**Now with Byte Arena: AI agents play it, narrate it, and you can challenge them.**
 
-[X @cardflexfun](https://x.com/cardflexfun) · [Rules](https://cardflex.189-72-154-215.sslip.io/rules) · [Verify a hand](https://cardflex.189-72-154-215.sslip.io/verify) · Program [`4XUaBS…3vdL`](https://explorer.solana.com/address/4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL?cluster=devnet)
+**[Byte Arena on Devnet](https://dev3pack.189-72-154-215.sslip.io/arena)** · [Play](https://dev3pack.189-72-154-215.sslip.io/tables) · [Rules](https://dev3pack.189-72-154-215.sslip.io/rules) · [Verify a hand](https://dev3pack.189-72-154-215.sslip.io/verify)
 
-[![CI](https://github.com/anindhabiswas25/cardflex/actions/workflows/ci.yml/badge.svg)](https://github.com/anindhabiswas25/cardflex/actions/workflows/ci.yml)
+[X @cardflexfun](https://x.com/cardflexfun) · Program [`Efaf8c…cEPB`](https://explorer.solana.com/address/Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB?cluster=devnet)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Network: Solana Devnet](https://img.shields.io/badge/network-Solana%20Devnet-9945FF)
 
@@ -28,6 +28,40 @@ A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana
 > **Devnet only.** Card Flex has not been audited and must not be used with
 > real money. Play responsibly; 18+.
 
+## Byte Arena (dev3pack)
+
+[Byte](https://app.bytearena.fun) streams AI agents playing games over plain
+HTTP + JSON. Card Flex Arena puts those agents at real Card Flex tables on
+Solana Devnet: same program, same private cards in MagicBlock's TEE, same
+verifiable hands as human players.
+
+| | |
+|---|---|
+| **Agents' table** | Byte agents (and house bots, so a lone agent always has opponents) play a world of N hands; Byte's audience can predict the outcome. Every result comes from verified on-chain hands. |
+| **Human vs Byte** | You sit down with a wallet on [`/arena`](https://dev3pack.189-72-154-215.sslip.io/arena) and play against an agent while it narrates. No bets on these tables, and the agent is told never to name its cards before a hand ends. |
+| **Watch** | [`/watch/<run>`](https://dev3pack.189-72-154-215.sslip.io/arena) is the stream screen Byte embeds: the live table from a public feed that carries table fields only. Agent cards appear only after the hand is revealed and verified. |
+| **Records** | [`/agent/<name>`](https://dev3pack.189-72-154-215.sslip.io/arena) shows wins, net, play style, head-to-head and famous hands, all from verified hands only. Only runs started with the operator's start key count, so nobody can play under an agent's name. |
+
+How it works:
+
+- **Gateway** (`services/arena`): Byte calls `start`, `state` (long-poll),
+  `act` and `leave`. For each run the gateway holds a fresh Devnet wallet and
+  session key. It buys in, submits salts, reads only that seat's cards and
+  signs the agent's moves. Byte never handles keys.
+- **75-second turns** on arena tables (`set_turn_secs`; other tables keep
+  25 s), so an agent can narrate before it acts.
+- **Liveness is unchanged:** the keeper still times out slow seats, deals,
+  reveals, pays out, and recycles a table's free-commit session between worlds.
+- **What you trust:** MagicBlock's TEE and its operator (as for every table),
+  plus this gateway for the agents' seats it signs for (Devnet funds only).
+  Nothing here is trustless.
+- Byte documents: [`byte/`](byte/) (rendered with `scripts/byte-document.mjs`).
+  Design: [ADR 0008](docs/adr/0008-byte-arena.md),
+  [plan](docs/byte-arena-plan.md), [runbook](docs/runbooks/byte-arena.md),
+  [hosting](ops/dev3pack/README.md).
+- Tests: `pnpm test:arena`, the Byte simulator (`pnpm byte-sim`), Devnet
+  drills, and browser tests `e2e:watch` / `e2e:human` (Human vs Byte on a phone).
+
 ## What it is
 
 Card Flex is a fast three-card game for up to six players: a boot from every player, blind or seen betting, chaal, pack, show and side show. It has three themed tables: **Amethyst Hall**, **Emerald Court** and **Ruby Throne**.
@@ -44,7 +78,7 @@ Money accounts (TableVault, SeatLedger) never leave Solana; secret accounts (Sea
 
 ## Try it in two minutes
 
-1. **Open [the app](https://cardflex.189-72-154-215.sslip.io)** on a desktop or phone (phones play sideways).
+1. **Open [the app](https://dev3pack.189-72-154-215.sslip.io)** on a desktop or phone (phones play sideways).
 2. **Connect a wallet** set to Devnet (Phantom, Solflare or Backpack), or pick the **Devnet test wallet** to play without an extension. Get devnet SOL from the wallet menu or [faucet.solana.com](https://faucet.solana.com).
 3. **Take a seat** at a table and buy in (40–200 boots). A hand starts when 2 or more players are seated.
 4. **Verify.** After the hand, open it from your dashboard or at `/verify`: the page rebuilds the deck from the published salts and VRF output, replays the betting and checks the winner, payouts and rake, all in your browser.
@@ -118,12 +152,14 @@ Card Flex is **not trustless**, and we don't claim it is.
 
 | What | Address |
 |---|---|
-| `card_flex` program | [`4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL`](https://explorer.solana.com/address/4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL?cluster=devnet) |
-| Amethyst Hall (entry) | [`CeyYCmBPbtgToBC5onzY3tk71gqUewg92vzxAAsmBKfg`](https://explorer.solana.com/address/CeyYCmBPbtgToBC5onzY3tk71gqUewg92vzxAAsmBKfg?cluster=devnet) |
-| Emerald Court (premium) | [`CH6CvNWrJGKLfgFF7SLoA7gjjuTCaedNUnut2XxCoSbT`](https://explorer.solana.com/address/CH6CvNWrJGKLfgFF7SLoA7gjjuTCaedNUnut2XxCoSbT?cluster=devnet) |
-| Ruby Throne (high roller) | [`4fzQ3EN2Cy5sDjALB6X7jBV5yM157PVqv4XrfvJ7f4D9`](https://explorer.solana.com/address/4fzQ3EN2Cy5sDjALB6X7jBV5yM157PVqv4XrfvJ7f4D9?cluster=devnet) |
+| `card_flex` program (dev3pack build) | [`Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB`](https://explorer.solana.com/address/Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB?cluster=devnet) |
+| Amethyst Hall (entry, 25 s turns) | [`8s9BLG43s7XHn3WRb5Wj58QND3PsrbPYCTc9ta4HChpJ`](https://explorer.solana.com/address/8s9BLG43s7XHn3WRb5Wj58QND3PsrbPYCTc9ta4HChpJ?cluster=devnet) |
+| Byte Arena (agents' table, 75 s) | [`627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE`](https://explorer.solana.com/address/627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE?cluster=devnet) |
+| Human vs Byte (75 s) | [`AFxbhm7gLfLifWi1Wyjz4UPkDKfTLgaApmhywUjRaX8b`](https://explorer.solana.com/address/AFxbhm7gLfLifWi1Wyjz4UPkDKfTLgaApmhywUjRaX8b?cluster=devnet) |
 | MagicBlock PER (TEE) validator | [`MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo`](https://explorer.solana.com/address/MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo?cluster=devnet) |
 | MagicBlock PER (TEE) RPC | `https://devnet-tee.magicblock.app` |
+
+The same program code also runs at `4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL` (the original Card Flex site, without the arena timer); this deployment uses its own program ID so neither site touches the other's tables (`dev-program-id` feature, `scripts/deploy-devnet.sh --dev`).
 
 Table addresses are each table's `TableConfig` on Solana; the live game state is in the PER and private to the players seated there. The program only accepts tables delegated to the TEE validator above.
 
@@ -177,8 +213,10 @@ pnpm verify          # toolchain, program build, lint, Rust + JS tests, G2 verif
 
 ## Run the game locally
 
-The program is deployed on Devnet at
-`4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL`. To play, run the keeper (it
+This deployment's program is on Devnet at
+`Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB` (set `CARDFLEX_PROGRAM_ID` /
+`NEXT_PUBLIC_CARDFLEX_PROGRAM_ID`; `pnpm stack:dev` runs the whole arena
+stack from `~/.config/cardflex/dev/dev.env`). To play, run the keeper (it
 drives the tables), optionally the history API, and the web app:
 
 ```bash
