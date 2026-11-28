@@ -16,10 +16,13 @@
     "e2e:3p": "node e2e/play3.mjs",
     "e2e:wallet": "node e2e/stdwallet.mjs",
     "e2e:refund": "node e2e/refund.mjs",
+    "e2e:watch": "node e2e/watch.mjs",
+    "e2e:human": "node e2e/human.mjs",
     "render-music": "node music/render.mjs"
   },
   "dependencies": {
     "@card-flex/client-sdk": "workspace:*",
+    "@solana-mobile/wallet-standard-mobile": "0.7.1",
     "@solana/web3.js": "1.98.0",
     "next": "16.4.5",
     "react": "19.3.1",

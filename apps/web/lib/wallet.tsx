@@ -37,6 +37,25 @@ function usable(w: StdWallet) {
   return !!w.features["standard:connect"] && !!w.features["solana:signTransaction"] && w.chains.some((c) => c.startsWith("solana:"));
 }
 
+// CF-109: Mobile Wallet Adapter (Android, Solana Seeker). It registers itself
+// as a Wallet Standard wallet, so discover() finds it like any extension. The
+// library registers only where MWA works (Android browsers / the TWA).
+let mwaRegistered = false;
+async function registerMobileWallet() {
+  if (mwaRegistered || typeof window === "undefined") return;
+  mwaRegistered = true;
+  try {
+    const m = await import("@solana-mobile/wallet-standard-mobile");
+    m.registerMwa({
+      appIdentity: { name: "Card Flex", uri: window.location.origin, icon: "/icon.png" },
+      authorizationCache: m.createDefaultAuthorizationCache(),
+      chains: [CHAIN as `${string}:${string}`],
+      chainSelector: m.createDefaultChainSelector(),
+      onWalletNotFound: m.createDefaultWalletNotFoundHandler(),
+    });
+  } catch { /* not available here: other wallets still work */ }
+}
+
 function discover(onWallet: (w: StdWallet) => void): () => void {
   const api = Object.freeze({ register: (...ws: StdWallet[]) => { ws.forEach(onWallet); return () => {}; } });
   const listener = (e: Event) => (e as CustomEvent<(a: typeof api) => void>).detail(api);
@@ -124,6 +143,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    void registerMobileWallet();
     const off = discover((w) => {
       if (!usable(w) || std.current.has(w.name)) return;
       std.current.set(w.name, w);
