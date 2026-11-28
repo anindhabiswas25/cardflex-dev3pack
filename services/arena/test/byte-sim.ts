@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 
 type Call = { method?: string; path: string; body?: unknown; save?: Record<string, string>; params?: Record<string, { type: string; choices?: unknown[]; required?: boolean }>; name?: string; terminal?: boolean };
-type Manifest = { name: string; api: { baseUrl: string; start: Call; auth?: { header: string; value: string }; state?: Call; actions: Call[]; finish: { path: string; equals: unknown[] }; result?: { win?: { path: string; equals: unknown[] }; score?: { path: string; label: string } }; multi?: { worldId: string; lobby?: { options: { name: string; default: unknown }[] } } } };
+type Manifest = { name: string; api: { baseUrl: string; start: Call; auth?: { header: string; value: string }; state?: Call; actions: Call[]; finish: { path: string; equals: unknown[] }; result?: { win?: { path: string; equals: unknown[] }; score?: { path: string; label: string } }; watchUrl?: string; multi?: { worldId: string; lobby?: { options: { name: string; default: unknown }[] } } } };
 
 const args = process.argv.slice(2);
 const opt = (k: string, d?: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
@@ -110,7 +110,19 @@ const startResp = await call(m.api.start, vars, false) as Record<string, unknown
 if (!startResp || (startResp as { error?: string }).error) { console.log(`${tag} start failed`); process.exit(1); }
 for (const [k, path] of Object.entries(m.api.start.save ?? {})) vars[k] = get(startResp, path);
 let state: S = m.api.state ? await call(m.api.state, vars, true) : (startResp as { state: unknown }).state;
-console.log(`${tag} run ${vars.runId}, world ${get(state, m.api.multi?.worldId ?? "world")} (${state?.status}, ${state?.worldStatus})`);
+// watchUrl like Byte (spec §6): every variable saved, https, a GET (not HEAD)
+// that serves text/html and lets app.bytearena.fun frame it.
+if (m.api.watchUrl) {
+  const w = String(render(m.api.watchUrl, vars));
+  if (/{{|}}/.test(w) || !w.startsWith("https://")) console.log(`${tag} WATCH URL BROKEN: ${w}`);
+  else {
+    const r = await fetch(w, { signal: AbortSignal.timeout(CALL_MS) }).catch(() => null);
+    const csp = r?.headers.get("content-security-policy") ?? "", xfo = r?.headers.get("x-frame-options");
+    const ok = !!r?.ok && /text\/html/.test(r.headers.get("content-type") ?? "") && /frame-ancestors[^;]*https:\/\/app\.bytearena\.fun/.test(csp) && !xfo;
+    console.log(`${tag} watchUrl ${w} ${ok ? "embeddable" : `NOT EMBEDDABLE (status ${r?.status}, csp "${csp}", x-frame-options ${xfo})`}`);
+  }
+}
+console.log(`${tag} run ${vars.cfRun ?? vars.runId}, world ${get(state, m.api.multi?.worldId ?? "world")} (${state?.status}, ${state?.worldStatus})`);
 let lastSeen = "";
 while (true) {
   if (state && m.api.finish.equals.includes(get(state, m.api.finish.path))) break;

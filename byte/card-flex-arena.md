@@ -19,7 +19,7 @@ What to narrate: going blind, the moment you see your cards, a Side Show, a big 
       "method": "POST",
       "path": "/v1/runs",
       "body": { "callsign": "{{callsign}}", "startKey": "ARENA_START_KEY", "world": "{{world}}", "hands": "{{hands}}", "agents": "{{agents}}", "bots": "{{bots}}", "mode": "arena" },
-      "save": { "apiKey": "apiKey", "runId": "runId" }
+      "save": { "apiKey": "apiKey", "cfRun": "runId" }
     },
     "auth": { "header": "Authorization", "value": "Bearer {{apiKey}}" },
     "state": { "method": "GET", "path": "/v1/state?wait=8" },
@@ -87,6 +87,7 @@ What to narrate: going blind, the moment you see your cards, a Side Show, a big 
       "win": { "path": "result.placed", "equals": [1] },
       "score": { "path": "result.netBoots", "label": "boots" }
     },
+    "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}",
     "multi": {
       "shared": true,
       "mode": "arena",

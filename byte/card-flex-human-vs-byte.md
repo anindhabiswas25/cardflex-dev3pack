@@ -30,7 +30,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
       },
       "save": {
         "apiKey": "apiKey",
-        "runId": "runId"
+        "cfRun": "runId"
       }
     },
     "auth": {
@@ -191,6 +191,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
         "label": "boots"
       }
     },
+    "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}",
     "multi": {
       "shared": true,
       "mode": "arena",

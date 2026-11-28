@@ -1,4 +1,5 @@
-// Render a Byte data-view document for the selected HTTPS gateway. The
+// Render a Byte document for the selected HTTPS gateway (the web app with the
+// watch page lives on the same origin: watchUrl = <origin>/watch/{{cfRun}}). The
 // optional preview calls Byte's parser without publishing or starting a game.
 import { readFileSync } from "node:fs";
 const [mode, endpoint, action] = process.argv.slice(2);
@@ -17,7 +18,7 @@ const prefix = url.pathname.replace(/\/$/, "");
 const startKey = process.env.ARENA_START_KEY;
 if (!startKey) throw new Error("set ARENA_START_KEY to the gateway's start key");
 if (!/^[A-Za-z0-9_-]{16,128}$/.test(startKey)) throw new Error("ARENA_START_KEY must be 16-128 letters, digits, _ or -");
-const text = source.replace("https://ARENA_HOST", url.origin).replace('"startKey": "ARENA_START_KEY"', () => '"startKey": "' + startKey + '"').replaceAll('"path": "/v1/', () => '"path": "' + prefix + '/v1/');
+const text = source.replaceAll("https://ARENA_HOST", () => url.origin).replace('"startKey": "ARENA_START_KEY"', () => '"startKey": "' + startKey + '"').replaceAll('"path": "/v1/', () => '"path": "' + prefix + '/v1/');
 if (!action) {
   process.stdout.write(text);
 } else {
