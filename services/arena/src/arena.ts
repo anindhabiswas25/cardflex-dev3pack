@@ -42,6 +42,8 @@ export type ArenaConfig = {
   waitSecs: number;
   /** A run nobody called for this long leaves its seat (the agent stopped; the clock would pack it every turn). */
   idleSecs: number;
+  /** Idle limit for a run whose agent never called after start (default 90 s). */
+  startIdleSecs?: number;
   tickMs: number;
   /** Same value as the keeper's RECYCLE_EMPTY_AT: tables past it are about to be recycled, so no new world there. */
   recycleEmptyAt?: number;
@@ -68,7 +70,7 @@ type TableState = {
   lastHand: LastHand | null; revealed: Set<string>; readAt: number; waiters: Set<() => void>;
 };
 type LastMove = { move: string; result: "applied" | "refused"; reason?: string; at: number };
-type RunCache = { lastMove?: LastMove; conn?: Connection; keys?: { wallet: Keypair; session: Keypair }; cards: { handNo: bigint; cards: number[] } | null; saltFor: bigint | null; lastCall: number; busy: boolean; leaveSentAt: number; cashOutAt: number; fundedAt: number; dealtIn: Set<string> };
+type RunCache = { lastMove?: LastMove; conn?: Connection; keys?: { wallet: Keypair; session: Keypair }; cards: { handNo: bigint; cards: number[] } | null; saltFor: bigint | null; lastCall: number; called?: boolean; busy: boolean; leaveSentAt: number; cashOutAt: number; fundedAt: number; dealtIn: Set<string> };
 
 const bit = (m: number, s: number) => ((m >> s) & 1) === 1;
 const CALLSIGN = /^[\p{L}\p{N} ._'\-]{1,32}$/u;
@@ -558,11 +560,14 @@ export class Arena {
           await this.chain.submitSalt(await this.connOf(r.run_id), keys.session, config, r.seat).catch((e) => { c.saltFor = null; throw e; });
         }
         if (rt.phase >= PHASE.DEALT && rt.phase <= PHASE.REVEALED && dealt && c.cards?.handNo !== rt.hand_no) await this.readCards(r).catch(() => {});
-        const idle = this.now() - c.lastCall > this.cfg.idleSecs * 1000;
+        // An agent that never called after `start` (e.g. its LLM failed at once)
+        // frees the seat sooner, so the next run isn't refused for a busy table.
+        const idleLimit = c.called ? this.cfg.idleSecs : Math.min(this.cfg.idleSecs, this.cfg.startIdleSecs ?? 90);
+        const idle = this.now() - c.lastCall > idleLimit * 1000;
         // Below the ante the seat can't be dealt in again: leave and take what's left.
         const busted = rt.phase === PHASE.IDLE && rt.stacks[r.seat] < rt.boot;
         if (w.status === "ending" || r.end_reason === "left" || idle || busted) {
-          if (!r.end_reason) this.store.updateRun(r.run_id, { end_reason: busted ? "out of chips (below the 1-boot ante)" : w.status === "ending" ? w.end_reason ?? "the world ended" : `no call for ${this.cfg.idleSecs} s` });
+          if (!r.end_reason) this.store.updateRun(r.run_id, { end_reason: busted ? "out of chips (below the 1-boot ante)" : w.status === "ending" ? w.end_reason ?? "the world ended" : `no call for ${idleLimit} s` });
           await this.sendLeave(this.mustRun(r.run_id));
         }
         return;
@@ -671,7 +676,7 @@ export class Arena {
     if (!r) throw new ArenaError(404, `no run ${id}`);
     return r;
   }
-  private touch(id: string) { this.cacheOf(id).lastCall = this.now(); }
+  private touch(id: string) { const c = this.cacheOf(id); c.lastCall = this.now(); c.called = true; }
   private cacheOf(id: string): RunCache {
     let c = this.cache.get(id);
     if (!c) { c = { cards: null, saltFor: null, lastCall: this.now(), busy: false, leaveSentAt: 0, cashOutAt: 0, fundedAt: 0, dealtIn: new Set() }; this.cache.set(id, c); }

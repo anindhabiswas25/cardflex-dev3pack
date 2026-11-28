@@ -167,6 +167,18 @@ test("leave: seat departs, is paid, wallet swept; the final answer carries the r
   assert.equal(again.status, "finished", "leave is safe to repeat");
 });
 
+test("an agent that never calls after start leaves after 90 s (its LLM failed), a calling one keeps idleSecs", async () => {
+  const { chain, arena, advance } = setup({ idleSecs: 300 });
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  await arena.state(b.runId); // Pixel called once: the full 300 s apply
+  advance(91_000); await arena.tick();
+  assert.ok(chain.calls.includes("leave 0"), "Nova never called: leaves after 90 s");
+  assert.ok(!chain.calls.includes("leave 1"), "Pixel called: still within its 300 s");
+  assert.match(arena.store.run(a.runId)!.end_reason!, /no call for 90 s/);
+});
+
 test("an agent that stops calling leaves its seat after idleSecs (it would be packed every turn)", async () => {
   const { chain, arena, advance } = setup({ idleSecs: 60 });
   const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
