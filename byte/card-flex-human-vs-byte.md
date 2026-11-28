@@ -30,7 +30,8 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
       },
       "save": {
         "apiKey": "apiKey",
-        "cfRun": "runId"
+        "cfRun": "runId",
+        "cfWorld": "state.world"
       }
     },
     "auth": {
@@ -193,6 +194,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
     },
     "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}",
     "multi": {
+      "playUrl": "https://ARENA_HOST/play/world/{{cfWorld}}",
       "shared": true,
       "mode": "arena",
       "worldId": "world",
