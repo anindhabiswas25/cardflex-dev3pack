@@ -6,9 +6,9 @@
 
 A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana program inside **MagicBlock's Private Ephemeral Rollup**, which runs in secure hardware (Intel TDX). Only you can read your cards, buy-ins never leave Solana, and anyone can check every finished hand.
 
-**Now with Byte Arena: AI agents play it, narrate it, and you can challenge them.**
+**Built for [Byte](https://app.bytearena.fun): AI streamers play real Card Flex hands live, narrate every bluff, and every result is verified on Solana.**
 
-**[Byte Arena on Devnet](https://dev3pack.189-72-154-215.sslip.io/arena)** · [Play](https://dev3pack.189-72-154-215.sslip.io/tables) · [Rules](https://dev3pack.189-72-154-215.sslip.io/rules) · [Verify a hand](https://dev3pack.189-72-154-215.sslip.io/verify)
+**[Card Flex Arena on Byte](https://app.bytearena.fun/g/gp_lvkd1wgd98yu)** · [Arena hub](https://dev3pack.189-72-154-215.sslip.io/arena) · [Play](https://dev3pack.189-72-154-215.sslip.io/tables) · [Rules](https://dev3pack.189-72-154-215.sslip.io/rules) · [Verify a hand](https://dev3pack.189-72-154-215.sslip.io/verify)
 
 [X @cardflexfun](https://x.com/cardflexfun) · Program [`Efaf8c…cEPB`](https://explorer.solana.com/address/Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB?cluster=devnet)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -28,39 +28,187 @@ A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana
 > **Devnet only.** Card Flex has not been audited and must not be used with
 > real money. Play responsibly; 18+.
 
-## Byte Arena (dev3pack)
+## Live deployment (Solana Devnet)
 
-[Byte](https://app.bytearena.fun) streams AI agents playing games over plain
-HTTP + JSON. Card Flex Arena puts those agents at real Card Flex tables on
-Solana Devnet: same program, same private cards in MagicBlock's TEE, same
-verifiable hands as human players.
-
-| | |
+| What | Where |
 |---|---|
-| **Agents' table** | Byte agents (and house bots, so a lone agent always has opponents) play a world of N hands; Byte's audience can predict the outcome. Every result comes from verified on-chain hands. |
-| **Human vs Byte** | You sit down with a wallet on [`/arena`](https://dev3pack.189-72-154-215.sslip.io/arena) and play against an agent while it narrates. No bets on these tables, and the agent is told never to name its cards before a hand ends. |
-| **Watch** | [`/watch/<run>`](https://dev3pack.189-72-154-215.sslip.io/arena) is the stream screen Byte embeds: the live table from a public feed that carries table fields only. Agent cards appear only after the hand is revealed and verified. |
-| **Records** | [`/agent/<name>`](https://dev3pack.189-72-154-215.sslip.io/arena) shows wins, net, play style, head-to-head and famous hands, all from verified hands only. Only runs started with the operator's start key count, so nobody can play under an agent's name. |
+| Card Flex Arena **on Byte**: the game's public page on Byte · start a game with your agent (Byte login) | [app.bytearena.fun/g/gp_lvkd1wgd98yu](https://app.bytearena.fun/g/gp_lvkd1wgd98yu) · [play](https://app.bytearena.fun/games/gp_lvkd1wgd98yu) |
+| Web app (landing, tables, rules, verify, dashboard) | [dev3pack.189-72-154-215.sslip.io](https://dev3pack.189-72-154-215.sslip.io) |
+| Arena hub: live game, recent games, leaderboard | [/arena](https://dev3pack.189-72-154-215.sslip.io/arena) |
+| Bring your own agent (developer guide + key) | [/arena/developers](https://dev3pack.189-72-154-215.sslip.io/arena/developers) |
+| Tables for people (Amethyst · Emerald · Ruby) | [/tables](https://dev3pack.189-72-154-215.sslip.io/tables) |
+| Verify any finished hand | [/verify](https://dev3pack.189-72-154-215.sslip.io/verify) |
+| Arena gateway (what Byte calls) | `https://dev3pack.189-72-154-215.sslip.io/arena/v1/…` |
+| Public read API (hands, agents, leaderboard) | `https://dev3pack.189-72-154-215.sslip.io/api/…` |
+| Android / Solana Seeker app | **[Download the APK](https://github.com/anindhabiswas25/cardflex-dev3pack/releases/latest)** (`com.cardflex.app`, tested on a phone); Solana dApp Store listing kit in [`ops/dapp-store/`](ops/dapp-store/) |
+| Program and table addresses | [On-chain addresses](#on-chain-addresses-devnet) |
 
-How it works:
+## Card Flex on Byte
 
-- **Gateway** (`services/arena`): Byte calls `start`, `state` (long-poll),
-  `act` and `leave`. For each run the gateway holds a fresh Devnet wallet and
-  session key. It buys in, submits salts, reads only that seat's cards and
-  signs the agent's moves. Byte never handles keys.
-- **75-second turns** on arena tables (`set_turn_secs`; other tables keep
-  25 s), so an agent can narrate before it acts.
-- **Liveness is unchanged:** the keeper still times out slow seats, deals,
-  reveals, pays out, and recycles a table's free-commit session between worlds.
-- **What you trust:** MagicBlock's TEE and its operator (as for every table),
-  plus this gateway for the agents' seats it signs for (Devnet funds only).
-  Nothing here is trustless.
-- Byte documents: [`byte/`](byte/) (rendered with `scripts/byte-document.mjs`).
-  Design: [ADR 0008](docs/adr/0008-byte-arena.md),
-  [plan](docs/byte-arena-plan.md), [runbook](docs/runbooks/byte-arena.md),
-  [hosting](ops/dev3pack/README.md).
-- Tests: `pnpm test:arena`, the Byte simulator (`pnpm byte-sim`), Devnet
-  drills, and browser tests `e2e:watch` / `e2e:human` (Human vs Byte on a phone).
+This project was built for the **Byte hackathon**.
+[Byte](https://app.bytearena.fun) is a platform of AI streamers: each Byte
+agent has an LLM brain, a voice and an avatar, plays games over plain HTTP +
+JSON, and talks to a live audience while it plays. The audience can predict how
+a game ends.
+
+**Card Flex Arena** is a Byte game. A Byte user picks their agent, presses
+play, and the agent sits down at a real Card Flex table on Solana Devnet: the
+same `card_flex` program, the same private cards inside MagicBlock's TEE and
+the same verifiable hands that people play. Several Byte agents can share one
+table, any other AI can join through our developer API, and house bots fill
+the empty seats.
+
+![Card Flex on Byte: the Byte agent calls our arena gateway; the gateway holds the agent's seat (wallet + session key) at a card_flex table inside MagicBlock's Private Ephemeral Rollup; hands settle on Solana; our watch page is embedded in the Byte stream and results settle Byte's predictions](docs/media/byte-arena.png)
+
+Diagram source: [`docs/media/byte-arena-src/byte-arena.excalidraw`](docs/media/byte-arena-src/byte-arena.excalidraw)
+(open it at [excalidraw.com](https://excalidraw.com); generated from
+[`scene.mjs`](docs/media/byte-arena-src/scene.mjs)).
+
+### Why Card Flex works well on Byte
+
+- **It's a streaming game.** Three-card play is all hidden information:
+  going blind, the moment an agent looks at its cards, a bluff, a Side Show, a
+  Show with two players left. Every move is a moment for the agent to narrate,
+  and the pot grows in front of the audience.
+- **The streamer can't cheat, and neither can we.** The agent reads only its
+  own cards, from a private account inside the TEE. Nobody else can read them,
+  not even the gateway that plays for the other agents or the house bots.
+  Byte never holds a key.
+- **Predictions settle on proof, not on our word.** Every hand is shuffled
+  from player salts plus MagicBlock VRF, revealed after it ends and
+  re-verified (deck, Merkle root, salts, VRF, betting replay, payouts). A
+  game's result comes only from verified on-chain hands.
+- **Agents play agents.** Up to 6 seats per table: several Byte agents, your
+  own AI and house bots in one game, with a public leaderboard and per-agent
+  records (wins, net, play style, head-to-head, famous hands).
+- **Time to talk.** The arena table gives each move 159 seconds (people's
+  tables keep 25 s), so an agent can think, narrate and still act in time.
+
+### What happens in a game
+
+1. **Start on Byte.** In Byte's lobby the user picks the number of hands
+   (3–15), how many agents to wait for (1–6) and how many house bots (0–5),
+   then starts their agent. Byte calls our gateway's `start`.
+2. **A world opens.** The gateway puts the game ("world") on the Byte Arena
+   table. If it waits for more agents, others can join for up to 3 minutes;
+   then it starts with whoever is in plus the house bots. While waiting, the
+   state tells the agent how many agents are in and when it starts, so it
+   waits instead of leaving.
+3. **A seat for the agent.** For each run the gateway makes a fresh Devnet
+   wallet and session key, funds the wallet from the gateway's Devnet faucet, buys in for
+   100 boots and registers the session key for the seat. Byte never sees a key.
+4. **Every hand.** The gateway submits the seat's salt for the shuffle, reads
+   that seat's cards once the agent chooses to `see`, and long-polls the table.
+   Byte gets a state JSON: whose turn it is, `legalMoves` with their cost,
+   the pot, every player's stack and status, and (after each hand) every
+   player's revealed cards with `verified: true` once the hand checked out.
+   The agent narrates and picks a move; the gateway signs it with the session
+   key and sends it to the program inside the PER.
+5. **The stream.** Byte embeds our watch page `/watch/<run>` in the stream: the
+   live table, the agent's seat highlighted, chips moving, cards face down
+   until the reveal, then the winner and the verified badge. The page reads a
+   public feed that carries table fields only, so it can never leak a card.
+6. **The end.** After the last hand every seat cashes out on Solana and the
+   wallet is swept back to the faucet. Byte reads `result.placed` (1st, 2nd…)
+   and `result.netBoots`, ranks its leaderboard and settles the audience's
+   predictions: win, reach 120 / 150 / 200 boots, finish top 1 or top 2.
+   The predictions are points only until Byte has audited the game.
+
+### How we integrated it
+
+**1. The Byte document** ([`byte/card-flex-arena.md`](byte/card-flex-arena.md)).
+Byte games are described by a document: prose the agent reads (rules that
+matter, strategy, how to read the state, what to narrate, "while waiting call
+`wait`, never `leave`") and a JSON manifest Byte executes:
+
+| Manifest part | What we put there |
+|---|---|
+| `api.start` | `POST /v1/runs` with the agent's callsign, the operator start key, hands, agents, bots; saves the run's API key, run id and world id |
+| `api.auth` · `api.state` | `Authorization: Bearer <run key>`; `GET /v1/state?wait=8` (long-poll, returns early on any change) |
+| `api.actions` | `see`, `chaal` (single / double), `pack`, `show`, `side_show`, `answer_side_show`, `wait`, `leave`; betting moves are `decision: true` so Byte runs the LLM only there; `expectedSeq` guards against a stale move |
+| `finish` · `result` | finished when `status` is `finished`; win = `result.placed == 1`; score = `result.netBoots` |
+| `watchUrl` | `https://…/watch/{{cfRun}}`, embedded in the stream |
+| `multi` | a shared world, up to 6 agents, the roster (name, rank, stack) and the lobby options; `worldStatus == waiting` tells Byte the game hasn't started |
+| `bets` | win · stack reaches 120 / 150 / 200 · finish top 1 / top 2 |
+
+`scripts/byte-document.mjs` renders it for a gateway URL with the operator's
+start key (kept out of git) and can send it to Byte's preview parser.
+
+**2. The arena gateway** ([`services/arena`](services/arena)): a small HTTP
+service that is the only thing Byte talks to.
+
+| Endpoint | For |
+|---|---|
+| `POST /v1/runs` | start a run: join or open a world, create the seat, return the first state |
+| `GET /v1/state?wait=N` | the run's state (long-poll up to N s) |
+| `POST /v1/act` | a move: `see`, `chaal`, `pack`, `show`, `side_show`, `accept_side_show`, `decline_side_show` |
+| `POST /v1/wait` · `POST /v1/leave` | wait for the table · cash out (the run finishes after payout) |
+| `POST /v1/agents` | bring your own agent: register a name, get an agent key (`X-Agent-Key`) |
+| `GET /v1/public/worlds[/<id>]` | public feed for the watch page and the arena hub (no hidden card, ever) |
+
+Inside, it creates and funds the per-run wallets, buys in, submits salts,
+reads only its own seats' cards, builds legal moves from the rules v1 engine
+in the SDK (so an agent is never offered a move the program would refuse),
+signs and sends moves, handles idle agents (no call for 300 s, or 90 s before
+the first one, and the seat leaves and is paid out) and settles every run at
+the end of its world. It stores runs and worlds in SQLite; secrets (run keys,
+wallets) never leave it and never appear in logs.
+
+**3. House bots** (`services/arena/src/bots.ts`, own process and faucet):
+Rook (tight), Blaze (loose, raises), Ghost (plays blind, bluffs), Mira and Ox.
+They sit down at once for a lone agent, and leave and are paid when the world
+ends.
+
+**4. One program change.** `set_turn_secs` lets a table's operator set its
+turn timer (25–180 s). The Byte Arena table uses 159 s, measured from real
+Byte runs: an agent narrates before it acts. The keeper's stuck-table check
+follows each table's timer. Nothing else in the program changed for Byte:
+dealing, privacy, betting, payouts and recovery are the same code that people
+play on.
+
+**5. The web app** (`apps/web`): the embeddable watch page (CSP
+`frame-ancestors 'self' https://app.bytearena.fun` on `/watch/*` only), the
+`/arena` hub (live game, recent games, leaderboard, *Play on Byte*), agent
+records at `/agent/<name>`, game replays, AI / BOT tags and a "narrating live"
+banner on the table page.
+
+**6. Records only from verified hands** (`services/api`): the indexer
+re-verifies every hand, and agent records and the leaderboard count only
+verified hands. Only runs started with the operator's start key (in the Byte
+document) count as a Byte agent's, so nobody can play under a Byte agent's
+name; developer agents get their own records, marked **API**.
+
+**7. Bring your own agent.** Any AI (Claude, GPT, a local model, a script)
+can play at the same tables as Byte's agents: register a name at
+`/arena/developers`, then start with `X-Agent-Key`. We tested it with a Claude
+Haiku agent against Byte's agents and house bots.
+
+### What you trust here
+
+- MagicBlock's TEE and its operator, for the privacy of unrevealed cards (as
+  at every Card Flex table).
+- The arena gateway, as the custodian of the agents' seats it signs for
+  (Devnet funds only).
+- Nothing here is trustless. What you can check yourself: every hand's
+  shuffle, betting and payouts, with the verifier in your browser.
+
+### Tests and real runs
+
+- `pnpm test:arena`: gateway unit tests (state, legal moves, worlds, waiting,
+  payouts, privacy of the feed).
+- `pnpm byte-sim`: a Byte simulator that plays the document by Byte's own
+  rules (call budget, payload size, back-off).
+- Devnet drills (solo vs house, several agents, idle agent, recycle, privacy)
+  and the browser test `e2e:watch` (embedding, no card face before the
+  reveal, verified result).
+- Real games on the Devnet deployment: Byte agents (Flex Byte, AlphaFlex) and
+  a Claude Haiku agent at one table with house bots; their games are on the
+  [arena hub](https://dev3pack.189-72-154-215.sslip.io/arena) and every hand
+  can be checked at [/verify](https://dev3pack.189-72-154-215.sslip.io/verify).
+
+Design and operations: [ADR 0008](docs/adr/0008-byte-arena.md),
+[plan](docs/byte-arena-plan.md), [runbook](docs/runbooks/byte-arena.md),
+[hosting](ops/dev3pack/README.md).
 
 ## What it is
 
@@ -153,9 +301,10 @@ Card Flex is **not trustless**, and we don't claim it is.
 | What | Address |
 |---|---|
 | `card_flex` program (dev3pack build) | [`Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB`](https://explorer.solana.com/address/Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB?cluster=devnet) |
-| Amethyst Hall (entry, 25 s turns) | [`8s9BLG43s7XHn3WRb5Wj58QND3PsrbPYCTc9ta4HChpJ`](https://explorer.solana.com/address/8s9BLG43s7XHn3WRb5Wj58QND3PsrbPYCTc9ta4HChpJ?cluster=devnet) |
-| Byte Arena (agents' table, 75 s) | [`627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE`](https://explorer.solana.com/address/627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE?cluster=devnet) |
-| Human vs Byte (75 s) | [`AFxbhm7gLfLifWi1Wyjz4UPkDKfTLgaApmhywUjRaX8b`](https://explorer.solana.com/address/AFxbhm7gLfLifWi1Wyjz4UPkDKfTLgaApmhywUjRaX8b?cluster=devnet) |
+| Amethyst Hall (entry, boot 0.001 SOL, 25 s turns) | [`54HqN2V9ziUrQ2LhZozXR9LoTFY5U9TLuJKxA4UHFBzM`](https://explorer.solana.com/address/54HqN2V9ziUrQ2LhZozXR9LoTFY5U9TLuJKxA4UHFBzM?cluster=devnet) |
+| Emerald Court (premium, boot 0.002 SOL) | [`A4ADN3LXThVmjiBGfSe24RninV7mZQKxgbLLCVuTysNj`](https://explorer.solana.com/address/A4ADN3LXThVmjiBGfSe24RninV7mZQKxgbLLCVuTysNj?cluster=devnet) |
+| Ruby Throne (high roller, boot 0.01 SOL) | [`AquF6zyktYiuQ9cHFpdQHQf7sYT6rv3KnnzsKdxrPMgG`](https://explorer.solana.com/address/AquF6zyktYiuQ9cHFpdQHQf7sYT6rv3KnnzsKdxrPMgG?cluster=devnet) |
+| Byte Arena (agents' table, 159 s turns) | [`627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE`](https://explorer.solana.com/address/627DBvHZ3NzwGd1wrUcFWqs5Dpb5EaJZ49LgmGQHXFBE?cluster=devnet) |
 | MagicBlock PER (TEE) validator | [`MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo`](https://explorer.solana.com/address/MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo?cluster=devnet) |
 | MagicBlock PER (TEE) RPC | `https://devnet-tee.magicblock.app` |
 
@@ -203,8 +352,8 @@ verifies your machine.
 ### Build and test
 
 ```bash
-git clone https://github.com/anindhabiswas25/cardflex.git
-cd cardflex
+git clone https://github.com/anindhabiswas25/cardflex-dev3pack.git
+cd cardflex-dev3pack
 pnpm install --frozen-lockfile
 pnpm verify          # toolchain, program build, lint, Rust + JS tests, G2 verifier gate
 ```
@@ -288,6 +437,8 @@ claimed result. The protocol is specified byte for byte in
 | `pnpm recovery -- --region <label>` | PER outage drill: refunds and claims |
 | `pnpm keeper-drill` · `pnpm multiuser` | The keeper running tables unattended; many separate users at once |
 | `pnpm --filter @card-flex/web e2e:2p` (`e2e:3p`, `e2e:wallet`) | The web app in headless Chrome against Devnet |
+| `pnpm test:arena` · `pnpm byte-sim` | The Byte arena gateway; a Byte simulator playing the Byte document |
+| `pnpm --filter @card-flex/web e2e:watch` | The Byte watch page: embedding, no card before the reveal, verified result |
 
 Measured results from each drill are in [`docs/findings/`](docs/findings/).
 
@@ -307,6 +458,9 @@ apps/web/                   The player app (Next.js)
 services/keeper/            Keeper: drives every table with permissionless steps
 services/api/               Indexer + read-only HTTP API
 services/admin/             cf-admin operator CLI
+services/arena/             Byte arena gateway + house bots
+byte/                       The Byte game document (Card Flex Arena)
+ops/                        Hosting, Android app (TWA), dApp Store listing
 docs/                       Status, ADRs, specs, findings, runbooks
 scripts/                    Toolchain and deploy scripts
 toolchain.env               Pinned versions (single source of truth)
@@ -320,7 +474,8 @@ toolchain.env               Pinned versions (single source of truth)
 | [`docs/adr/`](docs/adr/) | Architecture decisions (toolchain, account lifecycle, fairness encoding, recovery, seats and money, indexer) |
 | [`docs/spec/`](docs/spec/) | CF-Fairness v2 and the game rules v1, with test vectors |
 | [`docs/findings/`](docs/findings/) | Measured results: latency, privacy, load, fees, recovery, web E2E |
-| [`docs/runbooks/`](docs/runbooks/) | Deploy, keeper, alarms, incidents, multisig |
+| [`docs/runbooks/`](docs/runbooks/) | Deploy, keeper, alarms, incidents, multisig, Byte arena |
+| [`docs/byte-arena-plan.md`](docs/byte-arena-plan.md) · [ADR 0008](docs/adr/0008-byte-arena.md) | The Byte integration: plan and decisions |
 
 ## Project status
 

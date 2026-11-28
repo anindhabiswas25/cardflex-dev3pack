@@ -78,16 +78,16 @@ starts, finishes or gets blocked. Newest entries first in the log.
 | CF-091 | Byte Arena A1: per-table turn timer | Done on the DEV program (deployed 2026-11-28, `Efaf8c…`): arena tables at 75 s, lobby 25 s. NOT on the live program (`4XUaBS…`): its tables stay on the old layout until the live update (close with the old program, deploy, `table migrate`, open, repair). `TableRuntime.turn_secs` (u16, appended, 1,342 bytes), `set_turn_secs`; PM sign-off of the ⚑ timer row still to be recorded | ADR 0008 |
 | CF-092/093 | Byte Arena A2: arena gateway (`services/arena`) | Built and drilled LOCALLY (not deployed): HTTP API (start / state long-poll / act / wait / leave / public run), worlds (wait for N agents, count revealed hands once even across restarts, end on hands done / session end / one player with chips / every agent left), per-run workers (fund, buy in, seated by the keeper, salts, own cards only, leave on world end, 300 s idle or below the ante, cash-out, sweep). `turnSeq` = hand × 10000 + move (a late move can't land in the next hand), fresh table read and per-run lock before every move, `lastMove` in every state. Key databases 0600 incl. WAL files. 25 unit tests | `services/arena`, `docs/byte-arena-plan.md` §7 |
 | CF-094/095 | Mode-specific arena table pool and faucet operations | Implemented locally. `cf-admin arena pool add/list/retire` and the gateway share a public-address registry. Retirement stops new worlds and preserves settlement. Watch checks the configured faucet public key. | `docs/runbooks/byte-arena.md` |
-| CF-102 | Byte data-view deployment and B1 | Dev deployment done 2026-11-28: program feature `dev-program-id` (`Efaf8c…`, `deploy-devnet.sh --dev`), `cf-admin` `dev-setup.ts` (dev keys in `~/.config/cardflex/dev/`, GlobalConfig, agents' + Human vs Byte + lobby tables), `pnpm stack:dev` (keeper, API, web, gateway, bots locally). Simulated Byte on Devnet: Solo vs House 10/10 hands VALID, 152 calls, 0 errors; `world-audit`: all runs paid, all hands verified, vault exact, gateway/bot logs clean. Laptop suspend mid-hand (28 min): keeper timed the turn out on wake, world settled. Fixed: truncated Devnet genesis hash in the gateway check. Pending: public HTTPS gateway, Byte preview (`BYTE_GAME_TOKEN`), real private Byte run (B1) | `docs/runbooks/byte-arena.md`, `ops/byte/` |
-| CF-096 | Byte Arena A4: house bots | Done locally: separate process (`bots-main.ts`, own faucet + db), Rook/Blaze/Ghost/Mira/Ox; seat at once for 1-agent and Human vs Byte worlds, leave and are paid at the world's end | `services/arena/src/bots.ts` |
-| CF-099/100 | Byte documents + Byte simulator | Done: `byte/card-flex-arena.md` (bets) and `byte/card-flex-human-vs-byte.md` (no bets, "never name your cards" rule); `leave` not terminal so `result` is read; simulator plays a document by Byte's rules (400 calls, 12 s, 64 KB, back-off) | `byte/`, `services/arena/test/byte-sim.ts` |
-| CF-101 | Byte Arena drills (local) | All pass: Solo vs House 9/9; 3 agents 16/16 (chips conserved to the lamport, each stack = deposit + keeper-indexed nets); gateway SIGKILL + restart mid-world 10/10; human joins from outside 9/9 (paid = net − one fee); slow agent: 70 s moves never timed out, 82 s moves packed by the clock and the late move refused; privacy suite 230/230; keeper recycled an empty arena table after two worlds (`RECYCLE_EMPTY_AT`). Bugs found and fixed: busted players stalled a world, bots not asked for 1-agent worlds, worlds left open, hands double-counted after a restart, late move applied in the next hand, mixed hand-log records (SDK), a previous world's players and last hand shown | `services/arena/test/{drill,human-drill}.ts` |
+| CF-102 | Byte data-view deployment and B1 | Dev deployment done 2026-11-28: program feature `dev-program-id` (`Efaf8c…`, `deploy-devnet.sh --dev`), `cf-admin` `dev-setup.ts` (dev keys in `~/.config/cardflex/dev/`, GlobalConfig, the agents' table + three player tables), `pnpm stack:dev` (keeper, API, web, gateway, bots locally). Simulated Byte on Devnet: Solo vs House 10/10 hands VALID, 152 calls, 0 errors; `world-audit`: all runs paid, all hands verified, vault exact, gateway/bot logs clean. Laptop suspend mid-hand (28 min): keeper timed the turn out on wake, world settled. Fixed: truncated Devnet genesis hash in the gateway check. Pending: public HTTPS gateway, Byte preview (`BYTE_GAME_TOKEN`), real private Byte run (B1) | `docs/runbooks/byte-arena.md`, `ops/byte/` |
+| CF-096 | Byte Arena A4: house bots | Done locally: separate process (`bots-main.ts`, own faucet + db), Rook/Blaze/Ghost/Mira/Ox; seat at once for 1-agent worlds, leave and are paid at the world's end | `services/arena/src/bots.ts` |
+| CF-099/100 | Byte documents + Byte simulator | Done: `byte/card-flex-arena.md` (bets); `leave` not terminal so `result` is read; simulator plays a document by Byte's rules (400 calls, 12 s, 64 KB, back-off) | `byte/`, `services/arena/test/byte-sim.ts` |
+| CF-101 | Byte Arena drills (local) | All pass: Solo vs House 9/9; 3 agents 16/16 (chips conserved to the lamport, each stack = deposit + keeper-indexed nets); gateway SIGKILL + restart mid-world 10/10; human joins from outside 9/9 (paid = net − one fee); slow agent: 70 s moves never timed out, 82 s moves packed by the clock and the late move refused; privacy suite 230/230; keeper recycled an empty arena table after two worlds (`RECYCLE_EMPTY_AT`). Bugs found and fixed: busted players stalled a world, bots not asked for 1-agent worlds, worlds left open, hands double-counted after a restart, late move applied in the next hand, mixed hand-log records (SDK), a previous world's players and last hand shown | `services/arena/test/drill.ts` (the human drill was removed with Human vs Byte) |
 | CF-097 | Byte Arena A5: public live feed + hub list | Done locally: `GET /v1/public/worlds` (live + recent worlds, agents, humans, free seats) and `/v1/public/worlds/:id` (phase, pot, stake, to act, seconds left, players, actions in words, results; cards ONLY from revealed, verified hands); CORS open. Unit test with the gateway holding both agents' cards: none in the feed; live smoke: agent held A♥ A♣ 6♠, none in the feed | `services/arena/src/view.ts` `buildFeed` |
 | CF-098 | Byte Arena A5: agent records | Done: indexer API `GET /agents` (board: wins, then net) and `/agents/:name` (totals, style: blind/pack/Side Show/Show %, timeouts, vs humans / bots / each agent, famous hands: biggest pot, best hand, best bluff, sessions), from VERIFIED hands only, joined to run wallets via the gateway db (read-only, `CARDFLEX_ARENA_DB`); gateway records bot wallets so humans and bots are told apart. Tests: unverified hands left out, kinds | `services/api/src/agents.ts` |
 | CF-LOCAL | Whole stack on one machine | Done: `scripts/local-stack.sh` (Agave 4.5 base = Devnet's; 4.0.3 rejected every commit, the CF-013 blocker), program preloaded at genesis, `local_vrf_deal` + no queue request in `local-stack` builds only (the queue filled after ~35 hands), rollup start retry; `pnpm local-setup`; keeper `RECYCLE_EMPTY_AT`. Locally: game probe 41/41, keeper drill 13/13, privacy suite 230/230 | `docs/runbooks/local-stack.md` |
-| CF-103–107 | Byte Arena A8 frontend | Done on the dev deployment: `/watch/[runId]`, `/watch/world/[id]` (frame-ancestors self + app.bytearena.fun), `/arena` hub, `/agent/[name]`, table page AI/BOT tags + "thinking…" + stream link, rules Arena section, landing link, dashboard "vs Byte" filter, verify "with <agent>" | `apps/web` |
-| CF-108 | Byte Arena E2E | PASSED on the Devnet dev deployment 2026-11-28: `e2e:watch` 8/8 (CSP frame-ancestors self + app.bytearena.fun, no X-Frame-Options, another origin blocked with a loading control page, no card face or card name anywhere in the DOM while betting, verified result with revealed cards, no console errors); `e2e:human` 9/9 on a landscape phone (/arena → Challenge Byte → seat → AI tag + banner → played 4 moves incl. Show → Byte's cards never face up before the result → paid out) | `apps/web/e2e` |
-| CF-109/110 | Mobile Wallet Adapter + Android TWA | MWA registered on Android only (`@solana-mobile/wallet-standard-mobile` 0.7.1); web manifest (landscape, start /arena, icons), `/.well-known/assetlinks.json` from `TWA_PACKAGE`/`TWA_SHA256`, Bubblewrap template `ops/twa/`. APK build waits for the public live site | `ops/twa/README.md` |
+| CF-103–107 | Byte Arena A8 frontend | Done on the dev deployment: `/watch/[runId]`, `/watch/world/[id]` (frame-ancestors self + app.bytearena.fun), `/arena` hub, `/agent/[name]`, table page AI/BOT tags + "thinking…" + stream link, rules Arena section, landing link, verify "with <agent>" | `apps/web` |
+| CF-108 | Byte Arena E2E | PASSED on the Devnet dev deployment 2026-11-28: `e2e:watch` 8/8 (CSP frame-ancestors self + app.bytearena.fun, no X-Frame-Options, another origin blocked with a loading control page, no card face or card name anywhere in the DOM while betting, verified result with revealed cards, no console errors)) | `apps/web/e2e` |
+| CF-109/110 | Mobile Wallet Adapter + Android TWA | **APK built 2026-11-29**: `com.cardflex.app` 0.1.0 (code 1), wraps dev3pack, start / (the whole app), landscape, own icon + loading screen; **tested on a real Android phone 2026-11-29: works, Phantom connects over MWA (the TWA needs no webshell)**,, min SDK 24 / target 36, release-signed (v2+v3), no native code; key outside the repo (`~/.config/cardflex/twa`). dev3pack serves `assetlinks.json` for it (Google check `linked: true`). Non-interactive build `ops/twa/build.mjs`. Not yet run on a real phone (no device / KVM here). dApp Store docs warn MWA can break in TWA APKs (Local Network Access): test "Connect wallet" on a phone; fallback = Solana Mobile webshell (same package + key) | `ops/twa/README.md` |
 | CF-062 | P9 prerequisite: multi-machine load test (bots spread over several machines/IPs, one keeper), 50 tables, latency targets | Deferred: no extra machines now; CF-066 covers multi-user correctness from one IP. Run before public launch traffic when machines exist | `pnpm load-test` per machine |
 
 ## Open program items (P8)
@@ -121,6 +121,46 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2026-11-29 — CF-110: APK published as a GitHub release of cardflex-dev3pack
+  (`releases/latest`, asset `card-flex.apk`, not in git); README links it. The site
+  shows X (@cardflexfun) and GitHub (cardflex-dev3pack) links.
+- 2026-11-29 — Human vs Byte withdrawn (ADR 0008 amendment): the gateway has one mode
+  (`arena`); removed the `human` mode from the gateway, arena pool and `cf-admin`, the
+  Byte document `byte/card-flex-human-vs-byte.md`, the `e2e:human` test and the human
+  drill, the dashboard's "Only games vs Byte" filter and the Human vs Byte labels. Its
+  dev table left the keeper and the pool. Entries below this one are history.
+- 2026-11-29 — dev3pack Tables page: three player tables at the live site's prices
+  (Amethyst boot 0.001 SOL, Emerald 0.002, Ruby 0.01; rake 10 % capped at 0.0005 SOL);
+  `dev-setup.ts` keeps a table only if its boot matches (`<NAME>_BOOT` in dev.env) and
+  keeps settings it doesn't manage.
+
+- 2026-11-29 — CF-110/111: Android app built and the dApp Store listing prepared.
+  APK `com.cardflex.app` 0.1.0 (TWA, release-signed), assetlinks live and verified by
+  Google; `/terms` and `/privacy` pages (required by the store) live, linked from the
+  landing footer; `ops/dapp-store/` has the icon (512, opaque), banner (1200×600),
+  6 screenshots (1920×1080 from a real Devnet game) and `LISTING.md` (texts within the
+  store's limits, checklist). Docs checked: no listing fee; KYC/KYB required; a small
+  amount of SOL for the App NFT and release transactions; the Publisher Policy doesn't
+  mention gambling or devnet. Open: real-device test (MWA), KYC + publisher wallet,
+  the webshell fallback if MWA fails in the TWA.
+
+- 2026-11-28 — **Card Flex Arena is PUBLIC on Byte** (channel
+  `app.bytearena.fun/g/gp_lvkd1wgd98yu`) after Byte's review run (agent
+  "REVIEW", 10-hand world, paid out 3rd). Card Flex: Human vs Byte is IN
+  REVIEW. Keeper no longer calls a hand stuck before turn time + 30 s
+  (false `abort_lost_hand` → `NotLost` during 159 s Byte turns).
+
+- 2026-11-28 — First real Byte run on dev3pack (`run_abb166fb97a3`, Arena,
+  10 hands): moves land, every hand verified. Byte timed out in its first
+  two hands: it speaks the narration in full before a `decision` move,
+  measured 105 s and 126 s right after a reveal (other turns 25–35 s).
+  `MAX_TURN_SECS` 120 → 180 (constant only, no layout change), dev
+  program `Efaf8c…` redeployed (bytes verified); both dev Byte tables set
+  to 159 s (`cf-admin table turn`); dev-setup default and UI copy 159 s.
+  Gateway now logs refused moves (move + reason, no cards). Run ended
+  3rd (8,400,000 lamports paid) after Byte stopped calling at 14:56.
+  Earlier "Flex Byte" runs (07:37–11:44) had 0 moves: Byte's AI was down,
+  only `start` reached us.
 
 - 2026-11-28 — dev3pack hosted at https://dev3pack.189-72-154-215.sslip.io
   (Hostinger VPS, `/opt/cfarena`, services `cfarena-*`, separate from the
