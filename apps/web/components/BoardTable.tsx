@@ -836,3 +836,6 @@ html[data-land] .tb-panel{left:12px;top:52px;bottom:8px;transform:none;width:min
 html[data-land] .tb.has-panel .tb-scene{left:calc(50% + 15%)}
 html[data-land] .tb-modal{overflow-y:auto;align-items:safe center;padding:10px}
 `;
+
+/** The table's look, shared with the read-only stream screen (/watch). */
+export { CSS as BOARD_CSS };
