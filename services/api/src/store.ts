@@ -68,6 +68,10 @@ export class Store {
   hands(config: string, limit: number): HandRow[] {
     return this.db.prepare("SELECT * FROM hands WHERE config=? ORDER BY CAST(hand_no AS INTEGER) DESC LIMIT ?").all(config, limit) as unknown as HandRow[];
   }
+  /** Hands from..to (inclusive), oldest first: one arena world's hands (CF-104). */
+  handsBetween(config: string, from: bigint, to: bigint, limit: number): HandRow[] {
+    return this.db.prepare("SELECT * FROM hands WHERE config=? AND CAST(hand_no AS INTEGER) BETWEEN ? AND ? ORDER BY CAST(hand_no AS INTEGER) ASC LIMIT ?").all(config, String(from), String(to), limit) as unknown as HandRow[];
+  }
   hand(config: string, handNo: string): HandRow | undefined {
     return this.db.prepare("SELECT * FROM hands WHERE config=? AND hand_no=?").get(config, handNo) as unknown as HandRow | undefined;
   }

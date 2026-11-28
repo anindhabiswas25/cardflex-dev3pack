@@ -271,8 +271,9 @@ export class Arena {
       if (fresh0) this.setTable(world.table_config, fresh0, true);
       const rt = fresh0;
       if (!rt) return this.stateOf(run, "the table isn't readable right now: wait and read the state again");
-      if (expectedSeq === undefined) return this.stateOf(run, "send expectedSeq from the current state");
-      if (expectedSeq !== turnSeqOf(rt)) {
+      // No expectedSeq (a human on Byte's button pad has none): the move is for
+      // the turn as it is now. With one, a stale turn is refused.
+      if (expectedSeq !== undefined && expectedSeq !== turnSeqOf(rt)) {
         return this.stateOf(run, `that turn was already played (turnSeq is now ${turnSeqOf(rt)}): read the state and decide again`);
       }
       const sz: Size = size === "double" ? "double" : "single";
@@ -294,6 +295,8 @@ export class Arena {
       }
       if (move === "see") await this.readCards(this.mustRun(runId)).catch(() => {});
       this.log(`run ${runId} ${plan.label}`);
+      // Moves that landed: records count only runs whose agent actually played.
+      this.store.updateRun(runId, { moves: (this.mustRun(runId).moves ?? 0) + 1 });
       return this.stateOf(this.mustRun(runId));
     } finally { c.busy = false; }
   }
@@ -333,6 +336,7 @@ export class Arena {
       lastHand: ts?.lastHand && world.start_hand !== null && ts.lastHand.hand >= Number(world.start_hand) && (world.status !== "ended" || ts.lastHand.hand === Number(world.last_hand)) ? ts.lastHand : null,
       results: runs.filter((r) => r.status === "finished").map((r) => ({ name: r.callsign, placed: r.placed, netBoots: boots(BigInt(r.final_stack ?? r.deposit) - BigInt(r.deposit), BigInt(r.boot)), endReason: r.end_reason })),
       agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, seat: r.seat, status: r.status })),
+      hands: world.start_hand === null ? null : { from: String(world.start_hand), to: world.last_hand ?? null },
     });
   }
 
@@ -348,8 +352,11 @@ export class Arena {
       const seatsFree = open && ts?.rt ? [0, 1, 2, 3, 4, 5].filter((s) => !bit(ts.rt!.occupied, s)).length : 0;
       return {
         world: w.world_id, table: w.table_config, mode: w.mode, status: w.status, hand: w.hands_done, handsTotal: w.hands_total,
-        agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, status: r.status, placed: r.placed })), humans, seatsFree,
+        agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, status: r.status, placed: r.placed, moves: r.moves ?? 0, verified: r.verified === 1 })), humans, seatsFree,
         createdAt: w.created_at, endReason: w.end_reason,
+        // A game worth listing: an agent started with the operator key that actually played.
+        real: runs.some((r) => r.verified === 1 && (r.moves ?? 0) > 0),
+        hands: w.start_hand === null ? null : { from: String(w.start_hand), to: w.last_hand ?? null },
       };
     };
     return { live: live.map(row), recent: recent.map(row) };

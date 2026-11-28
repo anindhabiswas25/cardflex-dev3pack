@@ -251,6 +251,8 @@ export type FeedInput = {
   results: { name: string; placed: number | null; netBoots: number; endReason: string | null }[];
   /** Agents in the world: name -> runId (for the stream's per-agent view). */
   agents: { name: string; runId: string; seat: number; status: string }[];
+  /** Hand numbers this world played (table-wide), for its result page. */
+  hands?: { from: string; to: string | null } | null;
 };
 
 /**
@@ -286,6 +288,7 @@ export function buildFeed(i: FeedInput) {
     lastActions: i.log && rt && i.log.handNo === rt.hand_no ? describeActions(i.log.actions, (s) => i.seatInfo(s).name, 12) : [],
     lastHand: i.lastHand,
     agents: i.agents,
+    hands: i.hands ?? null,
     results: i.results,
   };
 }

@@ -362,7 +362,7 @@ test("public records mirror run completion without exposing credentials", async 
 });
 
 test("HTTP: the start response carries the state at the top level; an unfilled {{expectedSeq}} is no stale check, a wrong one is refused", async () => {
-  const { arena } = setup();
+  const { chain, arena } = setup();
   const h = arenaHandler(arena);
   const req = (method: string, body: unknown, key?: string) => Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
     method, headers: key ? { authorization: `Bearer ${key}` } : {}, socket: { remoteAddress: "127.0.0.1" },
@@ -374,7 +374,16 @@ test("HTTP: the start response carries the state at the top level; an unfilled {
   assert.ok(Array.isArray(b.players) && typeof b.status === "string" && typeof b.worldStatus === "string");
   assert.equal((b.state as { world: string }).world, b.world, "nested state kept");
   const key = String(b.apiKey);
-  const ok = await h(req("POST", { move: "see", expectedSeq: "{{expectedSeq}}" }, key), new URL("http://x/v1/act"));
+  // Both agents in: the world runs; buy in and get seated, then it's a hand.
+  const b2 = (await h(req("POST", { callsign: "Pixel", world: b.world }), new URL("http://x/v1/runs"))).body as Record<string, unknown>;
+  assert.ok(b2.apiKey);
+  await arena.tick(); await arena.tick();
+  chain.deal();
+  await arena.tick();
+  const ok = await h(req("POST", { move: "chaal", size: "single", expectedSeq: "{{expectedSeq}}" }, key), new URL("http://x/v1/act"));
   assert.equal(ok.status, 200, "unfilled placeholder accepted");
+  const err = (ok.body as { error?: string | null }).error;
+  assert.ok(!err, `the move landed (got: ${err})`);
+  assert.equal(arena.store.run(String(b.runId))!.moves, 1, "the landed move is counted");
   await assert.rejects(h(req("POST", { move: "see", expectedSeq: "abc" }, key), new URL("http://x/v1/act")), /expectedSeq must be the integer/);
 });

@@ -36,6 +36,8 @@ export type RunRow = {
   end_reason: string | null; ended_at: number | null; last_error: string | null;
   /** 1 = started with the operator's start key (ARENA_START_KEY): only these count in agent records. */
   verified?: number;
+  /** Moves that landed (state/wait calls don't count). */
+  moves?: number;
 };
 export type WorldRow = {
   world_id: string; table_config: string; mode: Mode; hands_total: number; agents: number; bots: number;
@@ -78,6 +80,7 @@ export class Store {
     // Added after the first local databases existed.
     try { this.db.exec(`ALTER TABLE worlds ADD COLUMN last_hand TEXT`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN verified INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    try { this.db.exec(`ALTER TABLE runs ADD COLUMN moves INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
   }
 
   // ---- worlds ----
@@ -137,4 +140,4 @@ export class Store {
 }
 
 // Every run column except the api key hash (never read back out).
-const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified";
+const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, moves";

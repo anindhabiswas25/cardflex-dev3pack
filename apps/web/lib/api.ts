@@ -3,7 +3,7 @@ import { API_URL } from "./env";
 
 export type ApiSeat = { seat: number; wallet: string; startStack: string; bet: string; payout: string; net: string; cards: number[]; won: boolean };
 export type ApiHand = { table: string; handNo: string; endReason: string; winners: number[]; pot: string; rake: string; verified: boolean; seats: ApiSeat[]; indexedAt: number };
-export type ApiHandFull = ApiHand & { record: object; checks: { overall: string; checks: { name: string; status: string; detail: string }[] } };
+export type ApiHandFull = ApiHand & { record: object; checks: { name: string; status: string; detail: string }[] };
 export type ApiPlayer = {
   wallet: string; handsPlayed: number; handsWon: number; net: string;
   recent: { table: string; handNo: string; seat: number; net: string; won: boolean; endReason: string; verified: boolean; cards: number[]; others?: string[] }[];
@@ -33,6 +33,8 @@ export type ApiAgent = {
 export const api = {
   player: (wallet: string, limit = 50) => get<ApiPlayer>(`/players/${wallet}?limit=${limit}`),
   tableHands: (config: string, limit = 20) => get<ApiHand[]>(`/tables/${config}/hands?limit=${limit}`),
+  /** One arena world's hands (hand numbers from..to), oldest first. */
+  handsBetween: (config: string, from: string, to: string | null, limit = 100) => get<ApiHand[]>(`/tables/${config}/hands?from=${from}${to ? `&to=${to}` : ""}&limit=${limit}`),
   hand: (config: string, handNo: string) => get<ApiHandFull>(`/hands/${config}/${handNo}`),
   health: () => get<{ ok: boolean }>(`/health`),
   agents: () => get<ApiAgentRow[]>(`/agents`),
@@ -49,3 +51,12 @@ export function agentWallets(): Promise<Map<string, string>> {
   agentWalletsP ??= api.agentWallets().then((ws) => new Map((ws ?? []).filter((w) => w.kind === "agent").map((w) => [w.wallet, w.name])));
   return agentWalletsP;
 }
+
+/** CF-104: wallet -> who sat there (AI agents and house bots; anyone else is a person). */
+export type Who = { name: string; kind: "agent" | "bot" | "human" };
+let walletNamesP: Promise<Map<string, Who>> | null = null;
+export function walletNames(): Promise<Map<string, Who>> {
+  walletNamesP ??= api.agentWallets().then((ws) => new Map((ws ?? []).map((w) => [w.wallet, { name: w.name, kind: w.kind }])));
+  return walletNamesP;
+}
+export const whoIs = (names: Map<string, Who>, wallet: string): Who => names.get(wallet) ?? { name: `Player ${wallet.slice(0, 4)}`, kind: "human" };

@@ -30,7 +30,14 @@ export function apiHandler(store: Store, agents?: AgentRecords) {
       const t = store.table(p[1]);
       return t ? { status: 200, body: tableView(t) } : { status: 404, body: { error: "unknown table" } };
     }
-    if (p[0] === "tables" && p.length === 3 && p[2] === "hands") return { status: 200, body: store.hands(p[1], limit).map(handView) };
+    if (p[0] === "tables" && p.length === 3 && p[2] === "hands") {
+      // ?from=&to= (hand numbers): one arena world's hands, oldest first.
+      const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+      if (from !== null && /^\d{1,19}$/.test(from) && (to === null || /^\d{1,19}$/.test(to))) {
+        return { status: 200, body: store.handsBetween(p[1], BigInt(from), to === null ? 2n ** 62n : BigInt(to), limit).map(handView) };
+      }
+      return { status: 200, body: store.hands(p[1], limit).map(handView) };
+    }
     if (p[0] === "hands" && p.length === 3) {
       const h = store.hand(p[1], p[2]);
       if (!h) return { status: 404, body: { error: "unknown hand" } };

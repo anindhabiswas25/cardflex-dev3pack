@@ -34,7 +34,7 @@ export function AgentRecord({ name }: { name: string }) {
         <div className="ag-acts">
           {live && <Link className="ag-btn is-gold" href={`/watch/world/${live.world}`}>● Watch live</Link>}
           {live?.mode === "human" && live.seatsFree > 0 && <Link className="ag-btn" href={`/table/${live.table}`}>Challenge {name}</Link>}
-          <Link className="ag-btn" href="/arena">All agents</Link>
+          <Link className="ag-btn" href="/arena/leaderboard">Leaderboard</Link>
         </div>
       </section>
       {a === undefined ? <p className="ag-note">Loading…</p> : a === null ? (
@@ -83,6 +83,7 @@ export function AgentRecord({ name }: { name: string }) {
                   <li key={s.runId}>
                     <div><b>{s.placed ? `Placed ${s.placed}` : "Played"} · {s.mode === "human" ? "Human vs Byte" : "Agents' table"}</b><small>{s.hands} verified hands{s.endReason ? ` · ${s.endReason}` : ""}</small></div>
                     <span className={`ag-num ${s.netBoots >= 0 ? "is-up" : "is-down"}`}>{signed(s.netBoots)}</span>
+                    <Link className="ag-btn" href={`/arena/game/${s.world}`}>Game</Link>
                   </li>
                 ))}
               </ul>
@@ -122,7 +123,10 @@ function Famous({ label, h }: { label: string; h: ApiFamousHand | null }) {
         <b>{label} · {h.cards.join(" ")}{h.handRank ? ` (${h.handRank})` : ""}</b>
         <small>pot {h.potBoots} boots · {signed(h.netBoots)}{h.beat ? ` · beat ${h.beat.join(" ")} (${h.beatRank})` : ""}</small>
       </div>
-      <Link className="ag-btn" href={`/verify/${h.table}/${h.hand}`}>Verify</Link>
+      <span style={{ display: "flex", gap: 6 }}>
+        <Link className="ag-btn" href={`/arena/hand/${h.table}/${h.hand}`}>▶ Replay</Link>
+        <Link className="ag-btn" href={`/verify/${h.table}/${h.hand}`}>Verify</Link>
+      </span>
     </li>
   );
 }

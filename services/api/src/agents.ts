@@ -33,9 +33,12 @@ export class AgentRecords {
    */
   private runs(name?: string, verifiedOnly = true): Run[] {
     if (!this.db) return [];
-    const hasVerified = (this.db.prepare(`SELECT 1 FROM pragma_table_info('runs') WHERE name = 'verified'`).get()) !== undefined;
-    if (verifiedOnly && !hasVerified) return [];
-    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
+    const cols = new Set((this.db.prepare(`SELECT name FROM pragma_table_info('runs')`).all() as { name: string }[]).map((c) => c.name));
+    if (verifiedOnly && !cols.has("verified")) return [];
+    // A run whose agent never made a move (e.g. its LLM failed at once) isn't
+    // a session of play: its timeouts would read as the agent's losses.
+    const played = verifiedOnly && cols.has("moves") ? " AND moves > 0" : "";
+    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${played}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
     return (name ? this.db.prepare(q).all(name) : this.db.prepare(q).all()) as Run[];
   }
   private worlds(): Map<string, World> {
