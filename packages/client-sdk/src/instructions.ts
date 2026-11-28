@@ -2,6 +2,7 @@
 // fixed addresses and argument encoding all come from the program itself.
 import { PublicKey, TransactionInstruction, type AccountMeta } from "@solana/web3.js";
 import { encode, type IdlType } from "./borsh.ts";
+import { LIVE_PROGRAM_ID } from "./constants.ts";
 import { ACTION, MAGIC_PROGRAMS, PERMISSION_PROGRAM_ID, PROGRAM_ID, VRF_EPHEMERAL_QUEUE, VRF_PROGRAM_ID } from "./exports-constants.ts";
 import { idl } from "./idl.ts";
 import { permissionPda, tableAddresses, vrfIdentityPda } from "./pda.ts";
@@ -21,7 +22,9 @@ export function buildIx(name: string, accounts: Accounts, args: Record<string, u
   if (!def) throw new Error(`unknown instruction ${name}`);
   const keys: AccountMeta[] = def.accounts.map((a) => {
     let key = accounts[a.name];
-    if (key === undefined && a.address) key = new PublicKey(a.address);
+    // The IDL pins this program's own address (e.g. owner_program) to the live ID;
+    // a development deployment (CARDFLEX_PROGRAM_ID) uses its own.
+    if (key === undefined && a.address) key = a.address === LIVE_PROGRAM_ID ? PROGRAM_ID : new PublicKey(a.address);
     if (key === undefined || key === null) {
       if (a.optional) return { pubkey: PROGRAM_ID, isSigner: false, isWritable: false };
       throw new Error(`${name}: missing account ${a.name}`);

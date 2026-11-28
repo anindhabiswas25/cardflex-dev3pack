@@ -21,7 +21,7 @@ const env = process.env;
 const base = new Connection(env.CARDFLEX_BASE_RPC!, "confirmed");
 const perUrl = env.CARDFLEX_PER_RPC!;
 const local = [env.CARDFLEX_BASE_RPC!, perUrl].every((url) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname));
-if (!local && (await base.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1" || !(await verifyTee(perUrl)).ok)) throw new Error("human drill requires Devnet and pinned TEE attestation");
+if (!local && (await base.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" || !(await verifyTee(perUrl)).ok)) throw new Error("human drill requires Devnet and pinned TEE attestation");
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(env.CARDFLEX_ARENA_FAUCET_KEY!, "utf8"))));
 const checks: [string, boolean, string?][] = [];
 const check = (n: string, ok: boolean, note?: string) => { checks.push([n, ok, note]); console.log(`${ok ? "✓" : "✗"} ${n}${note ? ` (${note})` : ""}`); };

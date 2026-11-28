@@ -1,7 +1,20 @@
 // Program, MagicBlock and endpoint constants. MagicBlock IDs: PRD §5.1.2, ADR 0001.
 import { PublicKey } from "@solana/web3.js";
 
-export const PROGRAM_ID = new PublicKey("4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL");
+/** The live Devnet program. */
+export const LIVE_PROGRAM_ID = "4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL";
+/**
+ * The program this client talks to: the live one, or a development deployment
+ * via CARDFLEX_PROGRAM_ID (Node) / NEXT_PUBLIC_CARDFLEX_PROGRAM_ID (web build;
+ * Next inlines the literal expression).
+ */
+function programIdFromEnv(): string | undefined {
+  let v: string | undefined;
+  try { v = process.env.NEXT_PUBLIC_CARDFLEX_PROGRAM_ID; } catch { /* no process in this runtime */ }
+  try { v = process.env.CARDFLEX_PROGRAM_ID || v; } catch { /* idem */ }
+  return v || undefined;
+}
+export const PROGRAM_ID = new PublicKey(programIdFromEnv() ?? LIVE_PROGRAM_ID);
 /** The only validator a table may be delegated to (MagicBlock's TEE). */
 export const TEE_VALIDATOR = new PublicKey("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
 /**

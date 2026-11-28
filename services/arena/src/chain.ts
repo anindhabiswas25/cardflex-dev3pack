@@ -54,7 +54,7 @@ export class SolanaChain implements Chain {
     const local = urls.every((u) => ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname));
     if (!local) {
       if (urls.some((u) => u.protocol !== "https:")) throw new Error("Devnet RPC endpoints require HTTPS");
-      if (await chain.base.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1") throw new Error("arena requires Solana Devnet");
+      if (await chain.base.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("arena requires Solana Devnet");
       if (!(await verifyTee(o.perUrl)).ok) throw new Error("PER failed pinned TEE attestation");
     }
     return chain;

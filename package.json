@@ -15,6 +15,7 @@
     "check:web": "pnpm --filter @card-flex/web typecheck",
     "web": "pnpm --filter @card-flex/web dev",
     "stack": "bash scripts/dev-stack.sh",
+    "stack:dev": "CARDFLEX_ENV=$HOME/.config/cardflex/dev/dev.env bash scripts/dev-stack.sh",
     "e2e": "bash scripts/e2e.sh",
     "mb-stack": "mb-stack",
     "probe": "pnpm --filter @card-flex/probes probe",

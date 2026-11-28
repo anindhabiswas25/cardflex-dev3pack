@@ -33,7 +33,13 @@ use ephemeral_rollups_sdk::{
 
 use table::*;
 
+// The live Devnet program. `dev-program-id` builds the same code under a
+// separate development ID (a second Devnet deployment next to the live one,
+// so new work never touches live tables); never ship that build as the live one.
+#[cfg(not(feature = "dev-program-id"))]
 declare_id!("4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL");
+#[cfg(feature = "dev-program-id")]
+declare_id!("Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB");
 
 /// Bumped whenever an on-chain account layout or instruction changes.
 pub const PROTOCOL_VERSION: u16 = 0;

@@ -18,7 +18,16 @@ export const TONES = {
   velvet: { a: "#f9a8d4", b: "#db2777", c: "#500724", glow: "236 72 153" },
 } satisfies Record<string, Tone>;
 
-export const LOBBY: LobbyMeta[] = lobby as LobbyMeta[];
+/**
+ * NEXT_PUBLIC_LOBBY (JSON, same shape as lobby.json) replaces the list for a
+ * development deployment (a separate program ID with its own tables).
+ */
+function lobbyFromEnv(): LobbyMeta[] | undefined {
+  const raw = process.env.NEXT_PUBLIC_LOBBY;
+  if (!raw) return undefined;
+  try { return JSON.parse(raw) as LobbyMeta[]; } catch { return undefined; }
+}
+export const LOBBY: LobbyMeta[] = lobbyFromEnv() ?? (lobby as LobbyMeta[]);
 
 const TONE_KEYS = Object.keys(TONES) as (keyof typeof TONES)[];
 /** Display data for any table address (lobby entry, or a stable default). */

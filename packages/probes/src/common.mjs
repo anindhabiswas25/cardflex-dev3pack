@@ -8,7 +8,8 @@ import nacl from "tweetnacl";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { getAuthToken } from "@magicblock-labs/ephemeral-rollups-sdk";
 
-export const PROGRAM_ID = new PublicKey("4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL");
+// CARDFLEX_PROGRAM_ID: a development deployment (scripts/deploy-devnet.sh --dev).
+export const PROGRAM_ID = new PublicKey(process.env.CARDFLEX_PROGRAM_ID || "4XUaBSuszDH8zUs3gMGgiBC7nckLnmhgubsXXvDL3vdL");
 /** `magic_fee_vault` left out of commit_hand / undelegate_table (Anchor passes the program id for a
  * missing optional account). Then MagicBlock allows only 10 commits per table (CF-057); fine for probes. */
 export const NO_FEE_VAULT = PROGRAM_ID;

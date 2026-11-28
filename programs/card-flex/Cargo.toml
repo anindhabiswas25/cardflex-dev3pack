@@ -26,6 +26,8 @@ poc-test-deck = []
 # Also accept the local MagicBlock stack's validator (restart drills). Never
 # enable for a shared deployment.
 local-stack = []
+# Same program under the development ID (scripts/deploy-devnet.sh --dev).
+dev-program-id = []
 
 [dependencies]
 anchor-lang = { workspace = true }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the local Devnet stack: keeper + indexer API + web app.
 # Settings (key paths, tables, ports) come from ~/.config/cardflex/devnet.env
-# (or $CARDFLEX_ENV); keys never live in the repo. Ctrl-C stops everything.
+# (or $CARDFLEX_ENV; the development deployment: ~/.config/cardflex/dev/dev.env,
+# which also starts the arena gateway and house bots); keys never live in the repo. Ctrl-C stops everything.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="${CARDFLEX_ENV:-$HOME/.config/cardflex/devnet.env}"
@@ -9,7 +10,7 @@ env_file="${CARDFLEX_ENV:-$HOME/.config/cardflex/devnet.env}"
 set -a; # shellcheck disable=SC1090
 source "$env_file"; set +a
 mkdir -p "$(dirname "$CARDFLEX_DB")"
-for p in "$HEALTH_PORT" "$PORT" "$WEB_PORT"; do
+for p in "$HEALTH_PORT" "$PORT" "$WEB_PORT" ${ARENA_PORT:-} ${BOTS_PORT:-}; do
   if ss -ltn 2>/dev/null | grep -q ":$p "; then echo "port $p is in use (stop the old process first)"; exit 1; fi
 done
 cd "$root"
@@ -32,5 +33,8 @@ run keeper env CARDFLEX_KEEPER_KEY="$CARDFLEX_KEEPER_KEY" CARDFLEX_OPERATOR_KEY=
   HEALTH_PORT="$HEALTH_PORT" HAND_GAP_SECS="$HAND_GAP_SECS" pnpm -s keeper
 run api env CARDFLEX_DB="$CARDFLEX_DB" PORT="$PORT" pnpm -s api
 run web pnpm -s --filter @card-flex/web dev --port "$WEB_PORT"
-echo "keeper health http://127.0.0.1:$HEALTH_PORT/health · api http://127.0.0.1:$PORT · app http://localhost:$WEB_PORT"
+# Byte Arena (ADR 0008) when the env file configures it: house bots first, then the gateway.
+if [[ -n "${CARDFLEX_BOTS_FAUCET_KEY:-}" ]]; then run bots node services/arena/src/bots-main.ts; fi
+if [[ -n "${CARDFLEX_ARENA_FAUCET_KEY:-}" ]]; then run arena node services/arena/src/main.ts; fi
+echo "keeper health http://127.0.0.1:$HEALTH_PORT/health · api http://127.0.0.1:$PORT · app http://localhost:$WEB_PORT${ARENA_PORT:+ · arena http://127.0.0.1:$ARENA_PORT}"
 wait

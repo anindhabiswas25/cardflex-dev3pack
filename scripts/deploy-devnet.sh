@@ -7,6 +7,10 @@
 # checks the on-chain bytes match the local build.
 #
 # Usage: scripts/deploy-devnet.sh            (builds the devnet POC variant)
+#        scripts/deploy-devnet.sh --release  (default features, the live program)
+#        scripts/deploy-devnet.sh --dev      (default features under the DEVELOPMENT
+#                                             program ID, card_flex-dev-program-keypair.json;
+#                                             first run creates the program; never the live ID)
 # Env:   CARDFLEX_KEYS (default ~/.config/cardflex), CARDFLEX_RPC (default MagicBlock devnet)
 set -euo pipefail
 
@@ -17,6 +21,10 @@ fallback_rpc="https://api.devnet.solana.com"
 deployer="$keys/devnet-deployer.json"
 program_kp="$keys/card_flex-program-keypair.json"
 buffer_kp="$keys/upgrade-buffer.json"
+if [[ "${1:-}" == "--dev" ]]; then
+  program_kp="$keys/card_flex-dev-program-keypair.json"
+  buffer_kp="$keys/upgrade-buffer-dev.json"
+fi
 so="$root/target/deploy/card_flex.so"
 program_id="$(solana-keygen pubkey "$program_kp")"
 
@@ -27,14 +35,19 @@ case "${1:-}" in
     anchor build >/dev/null
     node -e 'const idl=require("./target/idl/card_flex.json"); if (idl.instructions.some(i=>["poc_deal","local_vrf_deal"].includes(i.name))) process.exit(1)'
     ;;
+  --dev)
+    echo "== build (development program ID, default features)"
+    anchor build -- --features dev-program-id >/dev/null
+    ;;
   "") echo "== build (devnet POC variant)"; anchor build -- --features poc-test-deck >/dev/null ;;
-  *) echo "usage: scripts/deploy-devnet.sh [--release]" >&2; exit 2 ;;
+  *) echo "usage: scripts/deploy-devnet.sh [--release|--dev]" >&2; exit 2 ;;
 esac
 size=$(stat -c %s "$so")
 echo "   program size: $size bytes"
 
-# Program space must hold the new binary.
-slot=$(solana program show "$program_id" --url "$rpc" | awk '/Data Length/{print $3}')
+# Program space must hold the new binary (a new program has none yet).
+slot=$(solana program show "$program_id" --url "$rpc" 2>/dev/null | awk '/Data Length/{print $3}' || true)
+exists=1; [[ -n "$slot" ]] || { exists=0; slot=$size; echo "   program $program_id doesn't exist yet: first deploy"; }
 if (( size > slot )); then
   extra=$(( (size - slot + 65535) / 65536 * 65536 ))
   echo "== extend program space by $extra bytes (slot $slot < $size)"
@@ -61,10 +74,17 @@ for attempt in 1 2 3 4 5 6; do
   (( attempt == 6 )) && { echo "buffer upload failed; re-run this script to resume"; exit 1; }
 done
 
+if (( exists == 0 )); then
+  echo "== deploy new program from buffer"
+  solana program deploy --buffer "$buffer_kp" --program-id "$program_kp" --upgrade-authority "$deployer" \
+    --keypair "$deployer" --url "$rpc" || solana program deploy --buffer "$buffer_kp" --program-id "$program_kp" \
+    --upgrade-authority "$deployer" --keypair "$deployer" --url "$fallback_rpc"
+else
 echo "== upgrade program from buffer"
 solana program upgrade "$buffer" "$program_id" --upgrade-authority "$deployer" \
   --keypair "$deployer" --url "$rpc" || solana program upgrade "$buffer" "$program_id" \
   --upgrade-authority "$deployer" --keypair "$deployer" --url "$fallback_rpc"
+fi
 # The upgrade consumes the buffer; use a fresh one next time.
 rm -f "$buffer_kp"
 
@@ -78,3 +98,9 @@ ok = a[:len(b)] == b and set(a[len(b):]) <= {0}
 print("   on-chain program matches local build" if ok else "   MISMATCH between on-chain and local build")
 sys.exit(0 if ok else 1)
 EOF
+# --dev leaves a dev-ID build (and IDL) in target/: restore the default build,
+# or the SDK's IDL check and the next live deploy would pick up the dev ID.
+if [[ "${1:-}" == "--dev" ]]; then
+  echo "== restore the default build in target/"
+  anchor build >/dev/null
+fi
