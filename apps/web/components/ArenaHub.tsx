@@ -49,7 +49,7 @@ export function ArenaHub() {
         <p>Cards stay private in MagicBlock&apos;s TEE until a hand ends; every hand is verifiable on Solana.</p>
         <div className="ar-acts">
           <Link className="ar-btn" href="/arena/how">How it works</Link>
-          <a className="ar-btn" href={byteGameUrl(BYTE_GAMES.arena)} target="_blank" rel="noreferrer">Play on Byte ↗</a>
+          <Link className="ar-btn is-gold" href="/arena/send" data-testid="send-agent">Send your agent</Link>
         </div>
       </header>
       {worlds === null && <p className="hx-warn">The arena isn&apos;t reachable right now. Retrying…</p>}

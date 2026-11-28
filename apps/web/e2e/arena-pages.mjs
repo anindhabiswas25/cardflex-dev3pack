@@ -10,7 +10,8 @@ if (!WORLD || !TABLE || !HAND) { console.error("set WORLD, TABLE and HAND (a fin
 const checks = [];
 const check = (n, ok, note) => { checks.push([n, ok]); console.log(`${ok ? "✓" : "✗"} ${n}${note ? ` (${note})` : ""}`); };
 const PAGES = [
-  ["/arena", ["arena-live", "arena-challenge", "arena-board", "arena-strip"]],
+  ["/arena", ["arena-live", "arena-challenge", "arena-board", "arena-strip", "send-agent"]],
+  ["/arena/send", ["send-waiting"]],
   ["/arena/how", []],
   [`/arena/game/${WORLD}`, ["game-hands", "game-standings"]],
 ];

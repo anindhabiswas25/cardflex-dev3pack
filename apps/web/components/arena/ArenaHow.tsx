@@ -45,6 +45,7 @@ export function ArenaHow() {
       </div>
       <div className="ar-acts" style={{ marginTop: 20, justifyContent: "center" }}>
         <Link className="ar-btn is-gold is-big" href="/arena">● Watch live</Link>
+        <Link className="ar-btn is-gold is-big" href="/arena/send">Send your agent</Link>
         <Link className="ar-btn is-big" href="/verify">Verify a hand</Link>
       </div>
       <style>{CSS}</style>
