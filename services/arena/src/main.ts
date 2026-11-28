@@ -3,6 +3,7 @@
 //   CARDFLEX_ARENA_FAUCET_KEY               keypair that funds each run wallet (Devnet / local SOL only)
 //   CARDFLEX_ARENA_TABLES                   arena table configs, comma-separated (default CARDFLEX_TABLES)
 //   CARDFLEX_ARENA_DB                       sqlite file (holds run keys: keep it private)
+//   ARENA_START_KEY                         operator start key; only runs started with it count in agent records
 //   ARENA_PORT (4331), ARENA_HOST (127.0.0.1), VERIFY_BASE, BUY_IN_BOOTS (100),
 //   WAIT_SECS (180), IDLE_SECS (300), TICK_MS (500), BOTS_URL (house bots, e.g. http://127.0.0.1:4332)
 import { readFileSync } from "node:fs";
@@ -29,6 +30,7 @@ const chain = await SolanaChain.create({ baseUrl: env.CARDFLEX_BASE_RPC ?? ENDPO
 const arena = new Arena(store, chain, {
   tables: pool ? (mode) => pool.list().filter((row) => row.mode === mode).map((row) => new PublicKey(row.address)) : tables.map((t) => new PublicKey(t)),
   buyInBoots: BigInt(env.BUY_IN_BOOTS ?? 100),
+  startKey: env.ARENA_START_KEY || undefined,
   feeMargin: 10_000_000n,
   verifyBase: env.VERIFY_BASE ?? "http://localhost:3131/verify",
   waitSecs: Number(env.WAIT_SECS ?? 180),

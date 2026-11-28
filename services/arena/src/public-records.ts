@@ -7,7 +7,7 @@ export function attachPublicRecords(db: DatabaseSync, path: string) {
   const projections = [
     { table: "worlds", key: "world_id", columns: ["world_id", "table_config", "mode", "hands_total"] },
     { table: "bot_wallets", key: "wallet", columns: ["wallet", "name"] },
-    { table: "runs", key: "run_id", columns: ["run_id", "callsign", "wallet", "world_id", "seat", "status", "deposit", "boot", "final_stack", "placed", "hands_played", "end_reason", "created_at", "ended_at"] },
+    { table: "runs", key: "run_id", columns: ["run_id", "callsign", "wallet", "world_id", "seat", "status", "deposit", "boot", "final_stack", "placed", "hands_played", "end_reason", "created_at", "ended_at", "verified"] },
   ];
   db.exec("BEGIN");
   try {
@@ -17,6 +17,7 @@ export function attachPublicRecords(db: DatabaseSync, path: string) {
       const published = `public_${table}`;
       db.exec(`
         CREATE TABLE IF NOT EXISTS records.${published} AS ${rows} LIMIT 0;
+        DROP VIEW IF EXISTS records.${table};
         CREATE UNIQUE INDEX IF NOT EXISTS records.idx_${table} ON ${published}(${key});
         CREATE VIEW IF NOT EXISTS records.${table} AS SELECT ${cols} FROM ${published};
         DELETE FROM records.${published};

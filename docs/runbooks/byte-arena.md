@@ -38,7 +38,7 @@ creates each private state directory. Configure the existing keeper once.
 
 | Environment file | Required settings |
 | --- | --- |
-| /etc/cardflex/arena.env | ARENA_HOST=127.0.0.1, ARENA_PORT=4330, CARDFLEX_ARENA_DB=/var/lib/cardflex-arena/arena.db, CARDFLEX_ARENA_POOL, CARDFLEX_ARENA_FAUCET_KEY, BOTS_URL=http://127.0.0.1:4332, VERIFY_BASE (public verify URL), RECYCLE_EMPTY_AT matching the keeper |
+| /etc/cardflex/arena.env | ARENA_HOST=127.0.0.1, ARENA_PORT=4330, CARDFLEX_ARENA_DB=/var/lib/cardflex-arena/arena.db, CARDFLEX_ARENA_POOL, CARDFLEX_ARENA_FAUCET_KEY, BOTS_URL=http://127.0.0.1:4332, VERIFY_BASE (public verify URL), RECYCLE_EMPTY_AT matching the keeper, ARENA_START_KEY (random, 16–128 of `A-Za-z0-9_-`, e.g. `openssl rand -hex 24`) |
 | /etc/cardflex/arena-bots.env | BOTS_PORT=4332, CARDFLEX_BOTS_DB=/var/lib/cardflex-arena-bots/bots.db, CARDFLEX_BOTS_FAUCET_KEY |
 
 Set CARDFLEX_ARENA_PUBLIC_DB on the gateway and indexer to
@@ -59,7 +59,11 @@ with `CARDFLEX_ARENA_FAUCET_PUBKEY` and `ARENA_FAUCET_MIN_LAMPORTS` (default
 
 ## Byte preview and B1 evidence
 
-Render both documents with the actual public gateway URL. The command puts
+Render both documents with the actual public gateway URL and the gateway's
+`ARENA_START_KEY` in the environment (the renderer writes it into the start
+call; never commit a rendered document). Only runs started with that key
+count in public agent records: anyone can type a callsign, so without it a
+stranger could play as "Byte" and change Byte's record. The command puts
 the public origin and API path prefix in the Byte manifest. For authenticated
 preview supply BYTE_GAME_TOKEN through the local environment. The preview
 subcommand sends the document to Byte's parser. Saving the game and running

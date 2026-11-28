@@ -22,6 +22,7 @@ What to narrate: welcoming the people who sit down, reading their betting, your 
       "path": "/v1/runs",
       "body": {
         "callsign": "{{callsign}}",
+        "startKey": "ARENA_START_KEY",
         "world": "{{world}}",
         "hands": "{{hands}}",
         "bots": "{{bots}}",

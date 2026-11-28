@@ -18,7 +18,7 @@ What to narrate: going blind, the moment you see your cards, a Side Show, a big 
     "start": {
       "method": "POST",
       "path": "/v1/runs",
-      "body": { "callsign": "{{callsign}}", "world": "{{world}}", "hands": "{{hands}}", "agents": "{{agents}}", "bots": "{{bots}}", "mode": "arena" },
+      "body": { "callsign": "{{callsign}}", "startKey": "ARENA_START_KEY", "world": "{{world}}", "hands": "{{hands}}", "agents": "{{agents}}", "bots": "{{bots}}", "mode": "arena" },
       "save": { "apiKey": "apiKey", "runId": "runId" }
     },
     "auth": { "header": "Authorization", "value": "Bearer {{apiKey}}" },

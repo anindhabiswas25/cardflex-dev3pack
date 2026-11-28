@@ -8,7 +8,7 @@ import { apiHandler } from "../src/server.ts";
 import { Store } from "../src/store.ts";
 
 const BOOT = 1_000_000n;
-const AGENT = "WalletNova", BOT = "WalletRook", HUMAN = "WalletAlice";
+const AGENT = "WalletNova", BOT = "WalletRook", HUMAN = "WalletAlice", IMPOSTOR = "WalletFake";
 /** One verified hand at table T: Nova (seat 0) vs Rook (bot, seat 1) and Alice (human, seat 2). */
 function hand(store: Store, no: number, novaNet: bigint, novaWon: boolean, verified = true, actions = "") {
   const seats = [{ seat: 0, wallet: AGENT }, { seat: 1, wallet: BOT }, { seat: 2, wallet: HUMAN }];
@@ -20,12 +20,14 @@ function hand(store: Store, no: number, novaNet: bigint, novaWon: boolean, verif
 function arenaDb() {
   const p = `${mkdtempSync(`${tmpdir()}/agents-`)}/arena.db`;
   const db = new DatabaseSync(p);
-  db.exec(`CREATE TABLE runs (run_id TEXT, callsign TEXT, wallet TEXT, world_id TEXT, seat INTEGER, status TEXT, deposit TEXT, boot TEXT, final_stack TEXT, placed INTEGER, hands_played INTEGER, end_reason TEXT, created_at INTEGER, ended_at INTEGER);
+  db.exec(`CREATE TABLE runs (run_id TEXT, callsign TEXT, wallet TEXT, world_id TEXT, seat INTEGER, status TEXT, deposit TEXT, boot TEXT, final_stack TEXT, placed INTEGER, hands_played INTEGER, end_reason TEXT, created_at INTEGER, ended_at INTEGER, verified INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE worlds (world_id TEXT, table_config TEXT, mode TEXT, hands_total INTEGER);
     CREATE TABLE bot_wallets (wallet TEXT PRIMARY KEY, name TEXT);
     INSERT INTO worlds VALUES ('w1', 'T', 'human', 3);
     INSERT INTO bot_wallets VALUES ('${BOT}', 'Rook');
-    INSERT INTO runs VALUES ('run1', 'Nova', '${AGENT}', 'w1', 0, 'finished', '${100n * BOOT}', '${BOOT}', '${54n * BOOT}', 1, 3, 'all hands played', 1, 2);`);
+    INSERT INTO runs VALUES ('run1', 'Nova', '${AGENT}', 'w1', 0, 'finished', '${100n * BOOT}', '${BOOT}', '${54n * BOOT}', 1, 3, 'all hands played', 1, 2, 1);
+    -- An impostor typed the callsign "Nova" without the operator's start key: never counts.
+    INSERT INTO runs VALUES ('run2', 'Nova', '${IMPOSTOR}', 'w1', 3, 'finished', '${100n * BOOT}', '${BOOT}', '${900n * BOOT}', 1, 3, 'all hands played', 5, 6, 0);`);
   db.close();
   return p;
 }

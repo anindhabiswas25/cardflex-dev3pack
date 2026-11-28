@@ -9,6 +9,7 @@
 // A world is one stretch of play on one arena table inside one free-commit
 // session (ADR 0007): `hands_total` revealed hands, then every seat of the
 // world leaves and is paid. A session that ends first ends the world early.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, dealPositions, handRecordFromHandLog, idl, sessionCommits, SESSION_HAND_COMMITS, type TableRuntime } from "@card-flex/client-sdk";
 import { Store, newApiKey, newId, type Mode, type RunRow, type WorldRow } from "./store.ts";
@@ -25,6 +26,12 @@ export interface Bots {
 export type ArenaConfig = {
   tables: PublicKey[] | ((mode: Mode) => PublicKey[]);
   buyInBoots: bigint;
+  /**
+   * Operator start key (ARENA_START_KEY). A run started with it is `verified`:
+   * only verified runs count in public agent records, so nobody can play
+   * under an agent's callsign and change its record. Unset = no run is verified.
+   */
+  startKey?: string;
   /** Lamports a run wallet gets on top of the buy-in (fees + ledger rent, returned at cash-out). */
   feeMargin: bigint;
   /** Base of the public verify page: `${verifyBase}/<table>/<hand>`. */
@@ -41,7 +48,14 @@ export type ArenaConfig = {
   log?: (m: string) => void;
 };
 
-export type StartParams = { callsign: string; world?: string; hands?: number; agents?: number; bots?: number; mode?: Mode };
+/** Constant-time check of a run's start key against the operator's. */
+function startKeyMatches(expected: string | undefined, given: string | undefined) {
+  if (!expected || !given) return false;
+  const a = createHash("sha256").update(expected).digest(), b = createHash("sha256").update(given).digest();
+  return timingSafeEqual(a, b);
+}
+
+export type StartParams = { callsign: string; startKey?: string; world?: string; hands?: number; agents?: number; bots?: number; mode?: Mode };
 export class ArenaError extends Error {
   readonly status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -128,6 +142,7 @@ export class Arena {
       run_id: newId("run"), callsign, world_id: world.world_id, seat, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(),
       status: world.status === "waiting" ? "waiting" : "seating", deposit: String(this.cfg.buyInBoots * boot), boot: String(boot),
       created_at: this.now(), started_hand: null, hands_played: 0, final_stack: null, paid: null, placed: null, end_reason: null, ended_at: null, last_error: null,
+      verified: startKeyMatches(this.cfg.startKey, p.startKey) ? 1 : 0,
     };
     const apiKey = newApiKey();
     this.store.addRun(run, apiKey, wallet.secretKey, session.secretKey);

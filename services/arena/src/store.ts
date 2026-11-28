@@ -34,6 +34,8 @@ export type RunRow = {
   status: RunStatus; deposit: string; boot: string; created_at: number; started_hand: string | null;
   hands_played: number; final_stack: string | null; paid: string | null; placed: number | null;
   end_reason: string | null; ended_at: number | null; last_error: string | null;
+  /** 1 = started with the operator's start key (ARENA_START_KEY): only these count in agent records. */
+  verified?: number;
 };
 export type WorldRow = {
   world_id: string; table_config: string; mode: Mode; hands_total: number; agents: number; bots: number;
@@ -75,6 +77,7 @@ export class Store {
     this.db.exec(`CREATE TABLE IF NOT EXISTS bot_wallets (wallet TEXT PRIMARY KEY, name TEXT NOT NULL)`);
     // Added after the first local databases existed.
     try { this.db.exec(`ALTER TABLE worlds ADD COLUMN last_hand TEXT`); } catch { /* already there */ }
+    try { this.db.exec(`ALTER TABLE runs ADD COLUMN verified INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
   }
 
   // ---- worlds ----
@@ -94,9 +97,9 @@ export class Store {
   addRun(r: RunRow, apiKey: string, walletSecret: Uint8Array, sessionSecret: Uint8Array) {
     this.db.exec("BEGIN");
     try {
-      this.db.prepare(`INSERT INTO runs (run_id, api_key_hash, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error)
-        VALUES (:run_id,:api_key_hash,:callsign,:world_id,:seat,:wallet,:session,:status,:deposit,:boot,:created_at,:started_hand,:hands_played,:final_stack,:paid,:placed,:end_reason,:ended_at,:last_error)`)
-        .run({ ...r, api_key_hash: hashKey(apiKey) });
+      this.db.prepare(`INSERT INTO runs (run_id, api_key_hash, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified)
+        VALUES (:run_id,:api_key_hash,:callsign,:world_id,:seat,:wallet,:session,:status,:deposit,:boot,:created_at,:started_hand,:hands_played,:final_stack,:paid,:placed,:end_reason,:ended_at,:last_error,:verified)`)
+        .run({ ...r, verified: r.verified ?? 0, api_key_hash: hashKey(apiKey) });
       this.db.prepare(`INSERT INTO run_keys VALUES (?, ?, ?)`).run(r.run_id, walletSecret, sessionSecret);
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
@@ -134,4 +137,4 @@ export class Store {
 }
 
 // Every run column except the api key hash (never read back out).
-const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error";
+const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified";

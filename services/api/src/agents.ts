@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { rules } from "@card-flex/client-sdk";
 import type { Store } from "./store.ts";
 
-type Run = { run_id: string; callsign: string; wallet: string; world_id: string; seat: number; status: string; deposit: string; boot: string; final_stack: string | null; placed: number | null; hands_played: number; end_reason: string | null; created_at: number; ended_at: number | null };
+type Run = { run_id: string; callsign: string; wallet: string; world_id: string; seat: number; status: string; deposit: string; boot: string; final_stack: string | null; placed: number | null; hands_played: number; end_reason: string | null; created_at: number; ended_at: number | null; verified?: number };
 type World = { world_id: string; table_config: string; mode: string; hands_total: number };
 
 const boots = (lamports: bigint, boot: bigint) => (boot > 0n ? Math.round(Number((lamports * 100n) / boot)) / 100 : 0);
@@ -25,9 +25,17 @@ export class AgentRecords {
   }
   get enabled() { return !!this.db; }
 
-  private runs(name?: string): Run[] {
+  /**
+   * Finished runs. `verifiedOnly`: only runs started with the operator's start
+   * key (ARENA_START_KEY). Records are keyed by callsign, which anyone can type,
+   * so a record counts verified runs only; an older database without the
+   * column has none.
+   */
+  private runs(name?: string, verifiedOnly = true): Run[] {
     if (!this.db) return [];
-    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at FROM runs WHERE status = 'finished'${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
+    const hasVerified = (this.db.prepare(`SELECT 1 FROM pragma_table_info('runs') WHERE name = 'verified'`).get()) !== undefined;
+    if (verifiedOnly && !hasVerified) return [];
+    const q = `SELECT run_id, callsign, wallet, world_id, seat, status, deposit, boot, final_stack, placed, hands_played, end_reason, created_at, ended_at FROM runs WHERE status = 'finished'${verifiedOnly ? " AND verified = 1" : ""}${name ? " AND callsign = ?" : ""} ORDER BY created_at DESC`;
     return (name ? this.db.prepare(q).all(name) : this.db.prepare(q).all()) as Run[];
   }
   private worlds(): Map<string, World> {
@@ -35,7 +43,8 @@ export class AgentRecords {
   }
   private kinds(): Map<string, { kind: "agent" | "bot"; name: string }> {
     const m = new Map<string, { kind: "agent" | "bot"; name: string }>();
-    for (const r of this.runs()) m.set(r.wallet, { kind: "agent", name: r.callsign });
+    // Every agent run (verified or not) is an agent opponent, not a human.
+    for (const r of this.runs(undefined, false)) m.set(r.wallet, { kind: "agent", name: r.callsign });
     // An older gateway database has no bot_wallets table: then no bot is known by wallet.
     let bots: { wallet: string; name: string }[] = [];
     try { bots = (this.db?.prepare(`SELECT wallet, name FROM bot_wallets`).all() ?? []) as typeof bots; } catch { bots = []; }

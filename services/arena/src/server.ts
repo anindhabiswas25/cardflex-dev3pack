@@ -60,7 +60,7 @@ export function arenaHandler(arena: Arena) {
       const mode = b.mode === undefined || b.mode === "" ? undefined : b.mode;
       if (mode !== undefined && !isMode(mode)) throw new ArenaError(400, 'mode must be "arena" or "human"');
       const r = await arena.open({
-        callsign: String(b.callsign ?? b.agentName ?? ""), world: b.world === undefined ? "" : String(b.world),
+        callsign: String(b.callsign ?? b.agentName ?? ""), startKey: b.startKey === undefined ? undefined : String(b.startKey), world: b.world === undefined ? "" : String(b.world),
         hands: b.hands as number, agents: b.agents as number, bots: b.bots as number, mode,
       });
       return { status: 200, body: { runId: r.runId, apiKey: r.apiKey, state: r.state } };

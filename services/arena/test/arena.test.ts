@@ -73,12 +73,12 @@ class FakeChain implements Chain {
   }
 }
 
-function setup(o: { idleSecs?: number } = {}) {
+function setup(o: { idleSecs?: number; startKey?: string } = {}) {
   const chain = new FakeChain();
   let now = 1_000_000;
   const arena = new Arena(new Store(), chain, {
     tables: [chain.config], buyInBoots: 100n, feeMargin: 10_000_000n, verifyBase: "http://v", waitSecs: 180, idleSecs: o.idleSecs ?? 300,
-    tickMs: 1_000_000, now: () => now, log: () => {},
+    tickMs: 1_000_000, now: () => now, log: () => {}, startKey: o.startKey,
   });
   return { chain, arena, advance: (ms: number) => { now += ms; } };
 }
@@ -97,6 +97,17 @@ test("a world that waits for 2 agents: the second join starts it; both buy in an
   assert.equal((await arena.state(a.runId)).status, "playing");
   assert.equal((await arena.state(b.runId)).status, "playing");
   await assert.rejects(arena.open({ callsign: "Echo", world: "w_nope" }), /no world/);
+});
+
+test("only a run started with the operator's start key is verified (agent records)", async () => {
+  const { arena } = setup({ startKey: "operator-start-key-123" });
+  const real = await arena.open({ callsign: "Byte", startKey: "operator-start-key-123", hands: 5, agents: 3, bots: 0 });
+  const fake = await arena.open({ callsign: "Byte", startKey: "guess", world: real.state.world });
+  const none = await arena.open({ callsign: "Byte", world: real.state.world });
+  assert.deepEqual([real, fake, none].map((r) => arena.store.run(r.runId)!.verified), [1, 0, 0]);
+  const open = setup(); // no key configured: nothing is verified
+  const r = await open.arena.open({ callsign: "Byte", startKey: "", hands: 5, agents: 2, bots: 0 });
+  assert.equal(open.arena.store.run(r.runId)!.verified, 0);
 });
 
 test("a stale expectedSeq is refused in words and nothing is sent; two moves at once send one", async () => {

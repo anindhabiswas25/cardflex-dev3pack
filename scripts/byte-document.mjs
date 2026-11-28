@@ -12,7 +12,12 @@ if (url.protocol !== "https:" || url.username || url.password || url.search || u
 const file = mode === "human" ? "card-flex-human-vs-byte.md" : "card-flex-arena.md";
 const source = readFileSync(new URL("../byte/" + file, import.meta.url), "utf8");
 const prefix = url.pathname.replace(/\/$/, "");
-const text = source.replace("https://ARENA_HOST", url.origin).replaceAll('"path": "/v1/', () => '"path": "' + prefix + '/v1/');
+// The operator start key (the gateway's ARENA_START_KEY) marks this game's runs as
+// the real agent's: only those count in public agent records. Never commit it.
+const startKey = process.env.ARENA_START_KEY;
+if (!startKey) throw new Error("set ARENA_START_KEY to the gateway's start key");
+if (!/^[A-Za-z0-9_-]{16,128}$/.test(startKey)) throw new Error("ARENA_START_KEY must be 16-128 letters, digits, _ or -");
+const text = source.replace("https://ARENA_HOST", url.origin).replace('"startKey": "ARENA_START_KEY"', () => '"startKey": "' + startKey + '"').replaceAll('"path": "/v1/', () => '"path": "' + prefix + '/v1/');
 if (!action) {
   process.stdout.write(text);
 } else {
