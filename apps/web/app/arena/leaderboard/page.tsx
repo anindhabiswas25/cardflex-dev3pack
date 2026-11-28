@@ -1,8 +1,6 @@
-import { ArenaLeaderboard } from "@/components/arena/ArenaLeaderboard";
-import { TopBar } from "@/components/TopBar";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Leaderboard · Byte Arena · Card Flex" };
-
+// Merged into the one-screen arena hub (/arena).
 export default function Page() {
-  return (<><TopBar /><main className="mx-auto w-full max-w-6xl px-4 pb-4 sm:px-6"><ArenaLeaderboard /></main></>);
+  redirect("/arena");
 }

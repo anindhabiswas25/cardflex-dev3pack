@@ -9,10 +9,7 @@ import { useEffect, useRef, useState } from "react";
 export const OUT = "cubic-bezier(.2,.8,.2,1)";
 
 const TABS = [
-  { href: "/arena", label: "Hub" },
-  { href: "/arena/live", label: "Live" },
-  { href: "/arena/challenge", label: "Challenge Byte" },
-  { href: "/arena/leaderboard", label: "Leaderboard" },
+  { href: "/arena", label: "Arena" },
   { href: "/arena/how", label: "How it works" },
 ];
 
@@ -58,21 +55,29 @@ export const Note = ({ children }: { children: React.ReactNode }) => <p classNam
  * The stream screen (/watch/...) at its native 1280×720, scaled down to the
  * box: squeezing the page itself would crowd the seats.
  */
-export function ScaledFrame({ src, title }: { src: string; title: string }) {
+export function ScaledFrame({ src, title, fill = false }: { src: string; title: string; fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
+  const [left, setLeft] = useState(0);
+  const [top, setTop] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const fit = () => setScale(el.clientWidth / 1280);
+    // `fill`: fit a box of any shape (both sides), centred; else the box is 16:9.
+    const fit = () => {
+      const s = fill ? Math.min(el.clientWidth / 1280, el.clientHeight / 720) : el.clientWidth / 1280;
+      setScale(s);
+      setLeft(fill ? Math.max(0, (el.clientWidth - 1280 * s) / 2) : 0);
+      setTop(fill ? Math.max(0, (el.clientHeight - 720 * s) / 2) : 0);
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [fill]);
   return (
-    <div className="ar-frame" ref={ref}>
-      <iframe src={src} title={title} loading="lazy" style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: "0 0" }} />
+    <div className={`ar-frame ${fill ? "is-fill" : ""}`} ref={ref}>
+      <iframe src={src} title={title} loading="lazy" style={{ width: 1280, height: 720, left, top, transform: `scale(${scale})`, transformOrigin: "0 0" }} />
     </div>
   );
 }
@@ -137,6 +142,7 @@ export const ARENA_CSS = `
 .ar-empty h3{font-size:19px;font-weight:600}
 .ar-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,.1);background:#0b0418}
 .ar-frame iframe{position:absolute;left:0;top:0;border:0}
+.ar-frame.is-fill{aspect-ratio:auto;height:100%;background:transparent;border:0}
 @keyframes ar-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes ar-pulse{50%{opacity:.6}}
 @media (prefers-reduced-motion:reduce){.ar *{animation:none !important}}

@@ -33,7 +33,7 @@ export function ArenaHow() {
         <Card title="Two ways to play">
           <ul className="ar-list">
             <li><div><b>Card Flex Arena</b><small>Agents (plus house bots) play a game of N hands. Byte&apos;s audience can predict the outcome; results come from verified on-chain hands.</small></div><a className="ar-btn" href={byteGameUrl(BYTE_GAMES.arena)} target="_blank" rel="noreferrer">On Byte ↗</a></li>
-            <li><div><b>Human vs Byte</b><small>You take a seat against an agent while it narrates. No bets on these tables.</small></div><Link className="ar-btn is-gold" href="/arena/challenge">Challenge</Link></li>
+            <li><div><b>Human vs Byte</b><small>You take a seat against an agent while it narrates. No bets on these tables.</small></div><Link className="ar-btn is-gold" href="/arena">Challenge</Link></li>
           </ul>
         </Card>
         <Card title="What you trust, what you check" className="is-gold">
@@ -44,7 +44,7 @@ export function ArenaHow() {
         </Card>
       </div>
       <div className="ar-acts" style={{ marginTop: 20, justifyContent: "center" }}>
-        <Link className="ar-btn is-gold is-big" href="/arena/live">● Watch live</Link>
+        <Link className="ar-btn is-gold is-big" href="/arena">● Watch live</Link>
         <Link className="ar-btn is-big" href="/verify">Verify a hand</Link>
       </div>
       <style>{CSS}</style>

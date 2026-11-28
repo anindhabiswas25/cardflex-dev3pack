@@ -34,7 +34,7 @@ export function AgentRecord({ name }: { name: string }) {
         <div className="ag-acts">
           {live && <Link className="ag-btn is-gold" href={`/watch/world/${live.world}`}>● Watch live</Link>}
           {live?.mode === "human" && live.seatsFree > 0 && <Link className="ag-btn" href={`/table/${live.table}`}>Challenge {name}</Link>}
-          <Link className="ag-btn" href="/arena/leaderboard">Leaderboard</Link>
+          <Link className="ag-btn" href="/arena">Arena</Link>
         </div>
       </section>
       {a === undefined ? <p className="ag-note">Loading…</p> : a === null ? (

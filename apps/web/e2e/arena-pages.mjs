@@ -10,10 +10,7 @@ if (!WORLD || !TABLE || !HAND) { console.error("set WORLD, TABLE and HAND (a fin
 const checks = [];
 const check = (n, ok, note) => { checks.push([n, ok]); console.log(`${ok ? "✓" : "✗"} ${n}${note ? ` (${note})` : ""}`); };
 const PAGES = [
-  ["/arena", ["arena-live", "arena-challenge", "arena-recent", "arena-board"]],
-  ["/arena/live", ["live-grid|live-empty"]],
-  ["/arena/challenge", ["challenge-open"]],
-  ["/arena/leaderboard", ["leaderboard"]],
+  ["/arena", ["arena-live", "arena-challenge", "arena-board", "arena-strip"]],
   ["/arena/how", []],
   [`/arena/game/${WORLD}`, ["game-hands", "game-standings"]],
 ];
@@ -25,7 +22,7 @@ try {
     const p = await b.page(mobile ? "phone" : "desktop", undefined, mobile);
     for (const [path, ids] of PAGES) {
       await p.goto(`${WEB}${path}`);
-      await p.waitFor(`document.querySelector('.ar-hero h1') && !/Loading/.test(document.querySelector('.ar-hero h1').innerText) ? 1 : 0`, 60_000).catch(() => 0);
+      await p.waitFor(`(document.querySelector('.ar-hero h1') && !/Loading/.test(document.querySelector('.ar-hero h1').innerText)) || document.querySelector('[data-testid="arena-hub"]') ? 1 : 0`, 60_000).catch(() => 0);
       const missing = [];
       for (const id of ids) if (!(await p.waitFor(`${has(id)} ? 1 : 0`, 20_000).catch(() => 0))) missing.push(id);
       const wide = await p.eval(`document.documentElement.scrollWidth > window.innerWidth + 1`);
@@ -36,6 +33,22 @@ try {
     const rows = await p.waitFor(`document.querySelectorAll('.ag-hands > li').length || 0`, 30_000).catch(() => 0);
     check(`${mobile ? "phone" : "desktop"} game page lists hands with replay links`, rows > 0 && (await p.eval(`document.querySelectorAll('a[href^="/arena/hand/"]').length`)) === rows, `${rows} hands`);
     check(`${mobile ? "phone" : "desktop"} no console errors`, p.logs.filter((l) => !/favicon|DevTools|Hydration|script tag|Lit is in dev mode/.test(l)).length === 0, p.logs.slice(0, 2).join(" | "));
+  }
+  // The hub is ONE screen on laptops and desktops: the page never scrolls.
+  const d = await b.page("one-screen");
+  for (const [w, h] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+    await d.viewport(w, h);
+    await d.goto(`${WEB}/arena`);
+    await d.waitFor(`document.querySelector('[data-testid="arena-board"]') ? 1 : 0`, 60_000);
+    await new Promise((r) => setTimeout(r, 2500));
+    const over = await d.eval(`document.scrollingElement.scrollHeight - window.innerHeight`);
+    check(`/arena fits ${w}×${h} with no page scroll`, over <= 1, `${over}px over`);
+  }
+  // The merged pages send their old links to the hub.
+  for (const old of ["/arena/live", "/arena/challenge", "/arena/leaderboard"]) {
+    await d.goto(`${WEB}${old}`);
+    const at = await d.waitFor(`location.pathname === "/arena" ? location.pathname : null`, 30_000).catch(() => null);
+    check(`${old} redirects to /arena`, at === "/arena");
   }
   // Replay: plays from the deal to the result, with every card shown at the end.
   const r = await b.page("replay");
