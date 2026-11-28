@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type ApiAgent, type ApiAgentRow } from "@/lib/api";
-import { BYTE_GAMES, ago, boardFor, byteGameUrl, isRealWorld, useWorlds, type WorldRow } from "@/lib/arena";
+import { BYTE_GAMES, ago, byteGameUrl, cardArtByName, isRealWorld, useFeed, useWorlds, type WorldRow } from "@/lib/arena";
 import { hashIndex } from "@/lib/format";
 import { metaFor } from "@/lib/lobby";
 import { Avatar } from "./Avatar";
@@ -35,6 +35,8 @@ export function ArenaHub() {
   const others = live.filter((w) => w !== featured);
   const recent = (worlds?.recent ?? []).filter(isRealWorld);
   const open = live.filter((w) => w.mode === "human" && w.seatsFree > 0 && w.status !== "ending");
+  const feed = useFeed(featured?.world ?? null, 3_000);
+  const lastHand = feed && feed.world === featured?.world ? feed.lastHand : null;
   const vsHumans = records.reduce((t, a) => ({ hands: t.hands + a.vs.humans.hands, won: t.won + a.vs.humans.won }), { hands: 0, won: 0 });
 
   return (
@@ -58,8 +60,10 @@ export function ArenaHub() {
           <header>
             <h2>{featured ? <>Live now <span className="ar-tag is-live">● LIVE</span></> : "Live"}</h2>
             <small>{featured ? `${featured.agents.map((a) => a.name).join(" vs ")} · ${metaFor(featured.table).name} · hand ${Math.min(Math.max(featured.hand + 1, 1), featured.handsTotal)}/${featured.handsTotal}` : `${live.length} games`}</small>
+            {featured && <Link className="ar-btn is-gold" href={`/watch/world/${featured.world}`}>Full screen</Link>}
           </header>
-          <div className="hx-stage" style={featured ? { backgroundImage: `url(/boards/${boardFor(featured.table)}-hall.webp)` } : undefined}>
+          <div className="hx-stage">
+            <div className="hx-screen" data-testid="arena-screen">
             {featured ? <ScaledFrame fill src={`/watch/world/${featured.world}`} title="Live table" /> : (
               <div className="hx-idle">
                 <img src="/boards/emerald-dealer.webp" alt="" />
@@ -70,15 +74,35 @@ export function ArenaHub() {
                 </div>
               </div>
             )}
+            </div>
           </div>
           <div className="hx-strip" data-testid="arena-strip">
-            {featured && <Link className="ar-btn is-gold" href={`/watch/world/${featured.world}`}>Full screen</Link>}
+            {lastHand && (
+              <div className="hx-last" data-testid="arena-last-hand">
+                <div className="hx-last-top">
+                  <span className="hx-strip-label">Last hand</span>
+                  <b>{lastHand.winners.join(" & ")} won {lastHand.potBoots} boots</b>
+                  <small>{lastHand.endReason.replace(/_/g, " ")}{lastHand.verified ? " · ✓ verified on Solana" : ""}</small>
+                  {feed && <Link className="ar-btn" href={`/arena/hand/${feed.table}/${lastHand.hand}`}>▶ Replay</Link>}
+                </div>
+                <div className="hx-last-seats">
+                  {lastHand.shown.map((s) => (
+                    <div key={s.name} className={lastHand.winners.includes(s.name) ? "is-win" : undefined}>
+                      <span>{s.name}</span>
+                      <div>{s.cards.map((c) => <img key={c} src={cardArtByName(c)} alt={c} />)}</div>
+                      <small>{s.handRank}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {others.length + recent.length > 0 && <span className="hx-strip-label">{others.length ? "Also live · recent" : "Recent games"}</span>}
             {others.map((w) => (
               <Link key={w.world} className="hx-pill" href={`/watch/world/${w.world}`}>
                 <span className="ar-tag is-live">●</span>{w.agents.map((a) => a.name).join(" vs ")}<small>{w.mode === "human" ? "vs people" : "agents"} · {w.hand}/{w.handsTotal}</small>
               </Link>
             ))}
-            {recent.slice(0, 3).map((w) => <RecentPill key={w.world} w={w} />)}
+            {recent.slice(0, 6).map((w) => <RecentPill key={w.world} w={w} />)}
           </div>
         </section>
 
@@ -150,13 +174,30 @@ const CSS = `
 .hx-warn{margin-top:8px;font-size:13px;color:#ffe9a3}
 .hx-grid{display:grid;gap:14px;margin-top:14px}
 .hx-live{display:flex;flex-direction:column;min-height:0}
-.hx-stage{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#0b0418 center/cover;border:1px solid rgba(255,255,255,.08)}
-.hx-stage::before{content:"";position:absolute;inset:0;background:rgba(8,3,20,.55);backdrop-filter:blur(6px)}
+.hx-live > header .ar-btn{min-height:30px;padding:0 12px;font-size:12px}
+/* the stream is 16:9: its screen is the largest 16:9 box that fits the
+   stage (container units), centred, so it is never letterboxed or cropped */
+.hx-stage{position:relative;aspect-ratio:16/9;container-type:size;display:grid;place-items:center}
+.hx-screen{position:relative;width:min(100cqw,calc(100cqh * 16 / 9));aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#0b0418;border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 40px rgba(0,0,0,.45)}
 .hx-idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:22px;padding:20px;background:radial-gradient(60% 60% at 50% 60%,rgba(92,240,154,.12),transparent 70%)}
 .hx-idle img{height:min(70%,260px);width:auto;filter:drop-shadow(0 14px 24px rgba(0,0,0,.55))}
 .hx-idle h3{font-size:20px;font-weight:600}
 .hx-idle p{margin:6px 0 12px;max-width:34ch;font-size:13.5px;line-height:1.5;color:rgba(233,221,255,.66)}
-.hx-strip{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+.hx-strip{display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;margin-top:12px;overflow:hidden;min-height:0}
+.hx-last{flex-basis:100%;display:grid;gap:8px;padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+.hx-last-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.hx-last-top .hx-strip-label{flex-basis:auto}
+.hx-last-top b{font-size:14px}
+.hx-last-top small{font-size:12px;color:rgba(233,221,255,.55);flex:1}
+.hx-last-top .ar-btn{min-height:30px;font-size:12px}
+.hx-last-seats{display:flex;flex-wrap:wrap;gap:8px}
+.hx-last-seats > div{display:grid;justify-items:center;gap:3px;padding:6px 10px;border-radius:14px;background:rgba(0,0,0,.22);border:1px solid transparent}
+.hx-last-seats > div.is-win{border-color:rgba(255,214,102,.5);background:rgba(255,214,102,.07)}
+.hx-last-seats span{font-size:12px;font-weight:600}
+.hx-last-seats small{font-size:11px;color:#ffd76a}
+.hx-last-seats > div > div{display:flex;gap:3px}
+.hx-last-seats img{width:30px;height:42px;border-radius:5px;object-fit:cover;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.hx-strip-label{flex-basis:100%;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:rgba(233,221,255,.45)}
 .hx-strip::-webkit-scrollbar{display:none}
 .hx-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);white-space:nowrap}
 .hx-pill:hover{border-color:rgba(255,214,102,.45)}
@@ -187,7 +228,9 @@ const CSS = `
   .hx{display:flex;flex-direction:column;height:calc(calc(100 * var(--dvh)) - 106px);padding-bottom:12px;overflow:hidden}
   .hx-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);grid-template-rows:auto minmax(0,1fr)}
   .hx-live{grid-row:1 / span 2}
-  .hx-stage{flex:1;min-height:0;aspect-ratio:auto}
+  /* the screen takes the full width at 16:9 when there's room, shrinks (still 16:9) when not; games fill what's left below */
+  .hx-stage{flex:0 1 auto;min-height:0}
+  .hx-strip{flex:1}
   .hx-board{overflow:hidden}
 }
 `;

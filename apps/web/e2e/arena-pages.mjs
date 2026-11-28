@@ -36,13 +36,16 @@ try {
   }
   // The hub is ONE screen on laptops and desktops: the page never scrolls.
   const d = await b.page("one-screen");
-  for (const [w, h] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+  for (const [w, h] of [[1215, 665], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
     await d.viewport(w, h);
     await d.goto(`${WEB}/arena`);
     await d.waitFor(`document.querySelector('[data-testid="arena-board"]') ? 1 : 0`, 60_000);
     await new Promise((r) => setTimeout(r, 2500));
     const over = await d.eval(`document.scrollingElement.scrollHeight - window.innerHeight`);
     check(`/arena fits ${w}×${h} with no page scroll`, over <= 1, `${over}px over`);
+    // With a game live: its screen is exactly 16:9 and the stream fills it (no bands, no crop).
+    const fit = await d.eval(`(() => { const s = document.querySelector('[data-testid="arena-screen"]')?.getBoundingClientRect(); const f = document.querySelector('.ar-frame iframe')?.getBoundingClientRect(); if (!s || !f) return null; return { ratio: s.width / s.height, gap: Math.max(Math.abs(f.left - s.left), Math.abs(f.top - s.top), Math.abs(s.right - f.right), Math.abs(s.bottom - f.bottom)) }; })()`);
+    if (fit) check(`/arena ${w}×${h}: live stream fills a 16:9 screen`, Math.abs(fit.ratio - 16 / 9) < 0.01 && fit.gap <= 3, `ratio ${fit.ratio.toFixed(3)}, gap ${Math.round(fit.gap)}px`);
   }
   // The merged pages send their old links to the hub.
   for (const old of ["/arena/live", "/arena/challenge", "/arena/leaderboard"]) {

@@ -65,15 +65,23 @@ export function ScaledFrame({ src, title, fill = false }: { src: string; title: 
     if (!el) return;
     // `fill`: fit a box of any shape (both sides), centred; else the box is 16:9.
     const fit = () => {
+      if (!el.clientWidth || !el.clientHeight) return;
       const s = fill ? Math.min(el.clientWidth / 1280, el.clientHeight / 720) : el.clientWidth / 1280;
       setScale(s);
       setLeft(fill ? Math.max(0, (el.clientWidth - 1280 * s) / 2) : 0);
       setTop(fill ? Math.max(0, (el.clientHeight - 720 * s) / 2) : 0);
     };
+    // Measure now, on the next frames (layout may not be final yet), on
+    // every resize of the box or the window, and when the stream loads.
     fit();
+    const start = performance.now();
+    let raf = requestAnimationFrame(function again(t: number) { fit(); if (t - start < 1500) raf = requestAnimationFrame(again); });
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("resize", fit);
+    const frame = el.querySelector("iframe");
+    frame?.addEventListener("load", fit);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", fit); frame?.removeEventListener("load", fit); };
   }, [fill]);
   return (
     <div className={`ar-frame ${fill ? "is-fill" : ""}`} ref={ref}>
