@@ -122,6 +122,14 @@ starts, finishes or gets blocked. Newest entries first in the log.
 
 ## Log
 
+- 2026-11-28 — dev3pack hosted at https://dev3pack.189-72-154-215.sslip.io
+  (Hostinger VPS, `/opt/cfarena`, services `cfarena-*`, separate from the
+  live site; `scripts/deploy-dev3pack.sh`). Both Byte documents now carry
+  `watchUrl` (gateway run id saved as `cfRun`); simulated Byte over the
+  public URL: Arena and Human vs Byte embeddable, 3/3 hands verified each,
+  0 errors. Simulator runs reset to unverified (clean agent board). Waiting
+  on: Byte upload token, Byte's callsign(s), timer ⚑ sign-off.
+
 - 2026-11-28 — Byte Arena on Devnet, next to the live site. A separate
   DEVELOPMENT program (`Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB`,
   feature `dev-program-id`) holds the new layout; the live program and its
