@@ -25,8 +25,8 @@ const POT = { x: 50, y: 53 };
 const from = (spot: { x: number; y: number }, to: { x: number; y: number }) =>
   ({ "--from-x": `calc(var(--sw) * ${((to.x - spot.x) / 100).toFixed(3)})`, "--from-y": `calc(var(--sw) * ${(((to.y - spot.y) * 0.735) / 100).toFixed(3)})` }) as React.CSSProperties;
 
-export function WatchTable({ world, focus, runId }: { world: string | null; focus?: string | null; runId?: string | null }) {
-  const feed = useFeed(world, 1_000, runId ?? null);
+export function WatchTable({ world, focus, runId, watchKey }: { world: string | null; focus?: string | null; runId?: string | null; watchKey?: string | null }) {
+  const feed = useFeed(world, 1_000, runId ?? null, watchKey ?? null);
   if (feed === undefined) return <Frame board="amethyst"><Center>Connecting to the table…</Center></Frame>;
   if (feed === null) return <Frame board="amethyst"><Center>This game isn't on the arena (yet).</Center></Frame>;
   const board = boardFor(feed.table);

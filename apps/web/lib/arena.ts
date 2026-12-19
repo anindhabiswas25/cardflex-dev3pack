@@ -17,7 +17,7 @@ export type Feed = {
   results: { name: string; placed: number | null; netBoots: number; endReason: string | null }[];
   /** Table-wide hand numbers this world played (its result page lists them). */
   hands?: { from: string; to: string | null } | null;
-  /** Only with `?run=`: that run's own cards, once it has seen them in the live hand. */
+  /** Only with `?run=&k=` (the run's watch key): its own cards, once it has seen them in the live hand. */
   ownHand?: { name: string; cards: string[]; handRank: string | null; beatsPercent: number | null } | null;
 };
 export type WorldRow = {
@@ -36,7 +36,9 @@ const get = async <T,>(path: string): Promise<T | null> => {
   } catch { return null; }
 };
 export const fetchRun = (runId: string) => get<{ runId: string; callsign: string; world: string; seat: number; status: string; table: string | null }>(`/v1/public/runs/${encodeURIComponent(runId)}`);
-export const fetchFeed = (world: string, run?: string | null) => get<Feed>(`/v1/public/worlds/${encodeURIComponent(world)}${run ? `?run=${encodeURIComponent(run)}` : ""}`);
+/** `watch` = a run's id + its secret watch key (from Byte's stream URL): adds that run's own seen cards. */
+export const fetchFeed = (world: string, watch?: { run: string; key: string } | null) =>
+  get<Feed>(`/v1/public/worlds/${encodeURIComponent(world)}${watch ? `?run=${encodeURIComponent(watch.run)}&k=${encodeURIComponent(watch.key)}` : ""}`);
 export const fetchWorlds = () => get<{ live: WorldRow[]; recent: WorldRow[] }>("/v1/public/worlds");
 
 /**
@@ -44,21 +46,21 @@ export const fetchWorlds = () => get<{ live: WorldRow[]; recent: WorldRow[] }>("
  * stream's tab is never focused (Byte spec §6), and a frozen frame reads as a
  * broken game. `undefined` = loading, `null` = not found.
  */
-export function useFeed(world: string | null, ms = 1_000, run: string | null = null): Feed | null | undefined {
+export function useFeed(world: string | null, ms = 1_000, run: string | null = null, key: string | null = null): Feed | null | undefined {
   const [feed, setFeed] = useState<Feed | null | undefined>(undefined);
   useEffect(() => {
     if (!world) return;
     let off = false;
     let misses = 0;
     const tick = async () => {
-      const f = await fetchFeed(world, run);
+      const f = await fetchFeed(world, run && key ? { run, key } : null);
       if (off) return;
       if (f) { misses = 0; setFeed(f); } else if (++misses >= 5) setFeed((x) => (x === undefined ? null : x));
     };
     tick();
     const id = setInterval(tick, ms);
     return () => { off = true; clearInterval(id); };
-  }, [world, ms, run]);
+  }, [world, ms, run, key]);
   return feed;
 }
 

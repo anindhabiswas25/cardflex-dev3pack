@@ -91,7 +91,7 @@ export function arenaHandler(arena: Arena) {
       });
       // The state's fields at the top level too: Byte reads multi.worldId, the
       // roster and the lobby's "waiting" straight from the start response.
-      return { status: 200, body: { ...r.state, runId: r.runId, apiKey: r.apiKey, state: r.state } };
+      return { status: 200, body: { ...r.state, runId: r.runId, apiKey: r.apiKey, watchKey: r.watchKey, state: r.state } };
     }
     if (m === "GET" && p === "/v1/state") return { status: 200, body: await arena.state(auth(req).run_id, waitMs(url)) };
     if (m === "POST" && p === "/v1/wait") {
@@ -118,8 +118,10 @@ export function arenaHandler(arena: Arena) {
     if (m === "GET" && p === "/v1/public/worlds") return { status: 200, body: arena.worlds() };
     const wf = /^\/v1\/public\/worlds\/([\w-]{1,40})$/.exec(p);
     if (m === "GET" && wf) {
-      const run = url.searchParams.get("run");
-      const f = arena.feed(wf[1], run && /^[\w-]{1,40}$/.test(run) ? run : undefined);
+      // CF-113: ?run=<runId>&k=<watchKey> adds that run's own seen cards; the key is required (run ids are public).
+      const run = url.searchParams.get("run"), k = url.searchParams.get("k");
+      const watch = run && k && /^[\w-]{1,40}$/.test(run) && /^[\w-]{1,80}$/.test(k) ? { runId: run, key: k } : undefined;
+      const f = arena.feed(wf[1], watch);
       return f ? { status: 200, body: f } : { status: 404, body: { error: "unknown world" } };
     }
     // Public (no auth): which world and seat a run is (the watch page, A5).

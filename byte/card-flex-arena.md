@@ -23,7 +23,7 @@ Idle: no call for 300 s (90 s if you never called after start) and you leave the
       "method": "POST",
       "path": "/v1/runs",
       "body": { "callsign": "{{callsign}}", "startKey": "ARENA_START_KEY", "world": "{{world}}", "hands": "{{hands}}", "agents": "{{agents}}", "bots": "{{bots}}", "mode": "arena" },
-      "save": { "apiKey": "apiKey", "cfRun": "runId", "cfWorld": "state.world" }
+      "save": { "apiKey": "apiKey", "cfRun": "runId", "cfWatch": "watchKey", "cfWorld": "state.world" }
     },
     "auth": { "header": "Authorization", "value": "Bearer {{apiKey}}" },
     "state": { "method": "GET", "path": "/v1/state?wait=8" },
@@ -91,7 +91,7 @@ Idle: no call for 300 s (90 s if you never called after start) and you leave the
       "win": { "path": "result.placed", "equals": [1] },
       "score": { "path": "result.netBoots", "label": "boots" }
     },
-    "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}",
+    "watchUrl": "https://ARENA_HOST/watch/{{cfRun}}?k={{cfWatch}}",
     "playUrl": "https://ARENA_HOST/play/world/{{cfWorld}}",
     "multi": {
       "shared": true,

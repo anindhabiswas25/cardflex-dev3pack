@@ -5,7 +5,7 @@
 // file's table: no API response, log line or other table carries them. The
 // database file must be private to the gateway (0600, its own user).
 import { DatabaseSync } from "node:sqlite";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 
 /**
@@ -58,6 +58,8 @@ export type SeatRow = { table_config: string; seat: number; epoch: number; kind:
 export const hashKey = (apiKey: string) => createHash("sha256").update(apiKey).digest("hex");
 export const newId = (prefix: string) => `${prefix}_${randomBytes(6).toString("hex")}`;
 export const newApiKey = () => `cfa_${randomBytes(24).toString("base64url")}`;
+/** CF-113: the secret in a run's stream URL that unlocks its own seen cards (run ids are public). */
+export const newWatchKey = () => `cfw_${randomBytes(18).toString("base64url")}`;
 
 export class Store {
   readonly db: DatabaseSync;
@@ -89,6 +91,8 @@ export class Store {
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN moves INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'byte'`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN stats TEXT`); } catch { /* already there */ }
+    // CF-113: hash of the run's watch key (its stream's secret); never read back out, like the api key hash.
+    try { this.db.exec(`ALTER TABLE runs ADD COLUMN watch_key_hash TEXT`); } catch { /* already there */ }
     // Developers' own agents: a name (case-insensitive, unique) bound to a key.
     this.db.exec(`CREATE TABLE IF NOT EXISTS agent_keys (name TEXT PRIMARY KEY COLLATE NOCASE, key_hash TEXT UNIQUE NOT NULL, created_at INTEGER NOT NULL)`);
   }
@@ -107,15 +111,23 @@ export class Store {
   updateWorld(id: string, f: Partial<WorldRow>) { this.update("worlds", "world_id", id, f); }
 
   // ---- runs ----
-  addRun(r: RunRow, apiKey: string, walletSecret: Uint8Array, sessionSecret: Uint8Array) {
+  addRun(r: RunRow, apiKey: string, walletSecret: Uint8Array, sessionSecret: Uint8Array, watchKey?: string) {
     this.db.exec("BEGIN");
     try {
       this.db.prepare(`INSERT INTO runs (run_id, api_key_hash, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, source)
         VALUES (:run_id,:api_key_hash,:callsign,:world_id,:seat,:wallet,:session,:status,:deposit,:boot,:created_at,:started_hand,:hands_played,:final_stack,:paid,:placed,:end_reason,:ended_at,:last_error,:verified,:source)`)
         .run({ ...r, verified: r.verified ?? 0, source: r.source ?? "byte", api_key_hash: hashKey(apiKey) });
       this.db.prepare(`INSERT INTO run_keys VALUES (?, ?, ?)`).run(r.run_id, walletSecret, sessionSecret);
+      if (watchKey) this.db.prepare(`UPDATE runs SET watch_key_hash = ? WHERE run_id = ?`).run(hashKey(watchKey), r.run_id);
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
+  }
+  /** CF-113: does `watchKey` belong to run `id`? (Compares hashes; a run without a key matches nothing.) */
+  watchKeyMatches(id: string, watchKey: string): boolean {
+    const row = this.db.prepare(`SELECT watch_key_hash FROM runs WHERE run_id = ?`).get(id) as { watch_key_hash: string | null } | undefined;
+    if (!row?.watch_key_hash || !watchKey) return false;
+    const a = Buffer.from(row.watch_key_hash, "hex"), b = Buffer.from(hashKey(watchKey), "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
   }
   run(id: string): RunRow | undefined { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE run_id = ?`).get(id) as RunRow | undefined; }
   runByKey(apiKey: string): RunRow | undefined { return this.db.prepare(`SELECT ${RUN_COLS} FROM runs WHERE api_key_hash = ?`).get(hashKey(apiKey)) as RunRow | undefined; }

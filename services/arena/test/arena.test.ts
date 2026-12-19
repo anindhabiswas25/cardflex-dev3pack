@@ -328,27 +328,36 @@ test("watch feed with ?run=: only that run's OWN cards, only once it has seen th
   const { chain, arena } = setup();
   const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
   const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  const wa = { runId: a.runId, key: a.watchKey }, wb = { runId: b.runId, key: b.watchKey };
   await arena.tick(); await arena.tick();
   chain.deal(); await arena.tick();
   // Both blind: no cards anywhere, even on their own streams.
-  assert.equal(arena.feed(a.state.world, a.runId)!.ownHand, null);
-  assert.equal(arena.feed(a.state.world, b.runId)!.ownHand, null);
+  assert.equal(arena.feed(a.state.world, wa)!.ownHand, null);
+  assert.equal(arena.feed(a.state.world, wb)!.ownHand, null);
   await arena.act(a.runId, "see", undefined, (await arena.state(a.runId)).turnSeq);
   chain.rt.game.seats[0].seen = true;
   await arena.tick();
   const own = (await arena.state(a.runId)).you.cards!;
-  const mine = arena.feed(a.state.world, a.runId)!;
+  const mine = arena.feed(a.state.world, wa)!;
   assert.deepEqual(mine.ownHand?.cards, own);
   assert.equal(mine.ownHand?.name, "Nova");
-  // Pixel's stream (still blind), the plain feed and a run of another world show none of Nova's cards.
-  for (const f of [arena.feed(a.state.world, b.runId), arena.feed(a.state.world), arena.feed(a.state.world, "nope")]) {
+  // The run id is public (feed.agents): without the watch key, or with another run's key, nothing.
+  assert.ok(arena.feed(a.state.world)!.agents.some((x) => x.runId === a.runId));
+  // Pixel's stream (still blind), the plain feed, a missing/wrong key and an unknown run show none of Nova's cards.
+  for (const f of [arena.feed(a.state.world, wb), arena.feed(a.state.world), arena.feed(a.state.world, { runId: a.runId, key: "" }),
+    arena.feed(a.state.world, { runId: a.runId, key: b.watchKey }), arena.feed(a.state.world, { runId: a.runId, key: "cfw_guess" }), arena.feed(a.state.world, { runId: "nope", key: a.watchKey })]) {
     const text = JSON.stringify(f);
     for (const c of own) assert.ok(!text.includes(c), `leaks ${c}`);
   }
   // HTTP: the query reaches the same view.
   const handle = arenaHandler(arena);
-  const res = await handle({ method: "GET", headers: {} } as IncomingMessage, new URL(`http://x/v1/public/worlds/${a.state.world}?run=${a.runId}`));
+  const res = await handle({ method: "GET", headers: {} } as IncomingMessage, new URL(`http://x/v1/public/worlds/${a.state.world}?run=${a.runId}&k=${a.watchKey}`));
   assert.deepEqual((res.body as any).ownHand.cards, own);
+  const bare = await handle({ method: "GET", headers: {} } as IncomingMessage, new URL(`http://x/v1/public/worlds/${a.state.world}?run=${a.runId}`));
+  assert.equal((bare.body as any).ownHand, undefined, "a run id alone unlocks nothing");
+  // The key never shows up in public answers or the agent's own state.
+  const pub = JSON.stringify([arena.feed(a.state.world), arena.worlds(), arena.publicRun(a.runId), await arena.state(a.runId)]);
+  assert.ok(!pub.includes(a.watchKey) && !pub.includes(b.watchKey), "watch key leaked");
 });
 
 test("a revealed hand updates each run's counters (hands won, Show wins, ...) in its state", async () => {

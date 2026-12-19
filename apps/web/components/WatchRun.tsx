@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { fetchRun } from "@/lib/arena";
 import { WatchTable } from "./WatchTable";
 
-export function WatchRun({ runId }: { runId: string }) {
+/** `watchKey` = the run's secret from Byte's stream URL (`?k=`): shows its own cards once it has seen them. */
+export function WatchRun({ runId, watchKey }: { runId: string; watchKey?: string | null }) {
   const [run, setRun] = useState<{ world: string; callsign: string } | null | undefined>(undefined);
   useEffect(() => {
     let off = false;
@@ -17,5 +18,5 @@ export function WatchRun({ runId }: { runId: string }) {
     go();
     return () => { off = true; };
   }, [runId]);
-  return <WatchTable world={run ? run.world : run === null ? "__none__" : null} focus={run?.callsign ?? null} runId={runId} />;
+  return <WatchTable world={run ? run.world : run === null ? "__none__" : null} focus={run?.callsign ?? null} runId={runId} watchKey={watchKey ?? null} />;
 }

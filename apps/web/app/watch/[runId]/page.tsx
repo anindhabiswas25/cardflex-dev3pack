@@ -4,7 +4,9 @@ import { WatchRun } from "@/components/WatchRun";
 
 export const metadata = { title: "Card Flex Arena · live" };
 
-export default async function WatchRunPage({ params }: { params: Promise<{ runId: string }> }) {
+export default async function WatchRunPage({ params, searchParams }: { params: Promise<{ runId: string }>; searchParams: Promise<{ k?: string | string[] }> }) {
   const { runId } = await params;
-  return <WatchRun runId={runId} />;
+  const { k } = await searchParams;
+  // `k` = the run's watch key (Byte's watchUrl carries it): unlocks the agent's own seen cards.
+  return <WatchRun runId={runId} watchKey={typeof k === "string" ? k : null} />;
 }

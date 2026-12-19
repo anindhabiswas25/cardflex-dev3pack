@@ -122,7 +122,8 @@ starts, finishes or gets blocked. Newest entries first in the log.
 
 ## Log
 - 2026-12-19 — CF-113 (Byte request): an agent's stream (`/watch/<runId>`) shows
-  its own cards face up, bigger, once it has seen them (ADR 0008 amendment);
+  its own cards face up, bigger, once it has seen them (ADR 0008 amendment),
+  unlocked only by the run's secret watch key in Byte's `watchUrl` (run ids are public);
   every other seat stays face down until the reveal. Byte bets now ask Teen
   Patti questions: hands won, boots won in one pot, Show wins, hands won blind,
   Pair-or-better hands dealt (new `you.*` counters from revealed hands; runs

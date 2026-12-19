@@ -12,7 +12,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, dealPositions, handRecordFromHandLog, idl, sessionCommits, SESSION_HAND_COMMITS, type TableRuntime } from "@card-flex/client-sdk";
-import { Store, newApiKey, newId, type Mode, type RunRow, type WorldRow } from "./store.ts";
+import { Store, newApiKey, newId, newWatchKey, type Mode, type RunRow, type WorldRow } from "./store.ts";
 import type { Chain, HandLogView } from "./chain.ts";
 import { MOVES, addHand, boots, buildFeed, parseStats, buildState, cardName, handRankName, planMove, turnSeqOf, type AgentState, type Feed, type LastHand, type Move, type SeatInfo, type Size } from "./view.ts";
 
@@ -117,7 +117,7 @@ export class Arena {
   // ---------------- API: start a run ----------------
 
   /** One call opens a run: creates or joins a world, reserves a seat, returns the key (Byte `start`). */
-  async open(p: StartParams): Promise<{ runId: string; apiKey: string; state: AgentState }> {
+  async open(p: StartParams): Promise<{ runId: string; apiKey: string; watchKey: string; state: AgentState }> {
     const release = this.startLock;
     let done!: () => void;
     this.startLock = new Promise<void>((r) => (done = r));
@@ -185,13 +185,14 @@ export class Arena {
       source: dev ? "api" : "byte",
     };
     const apiKey = newApiKey();
-    this.store.addRun(run, apiKey, wallet.secretKey, session.secretKey);
+    const watchKey = newWatchKey();
+    this.store.addRun(run, apiKey, wallet.secretKey, session.secretKey, watchKey);
     this.cacheOf(run.run_id).keys = { wallet, session };
     this.log(`run ${run.run_id} ${callsign} → world ${world.world_id} seat ${seat} (${run.status})`);
     if (world.status === "waiting" && inWorld.length + 1 >= world.agents) await this.beginWorld(world);
     // A world that starts at once (one agent) asks for its bots now.
     else if (created && world.status === "running") await this.seatBots(world);
-    return { runId: run.run_id, apiKey, state: this.stateOf(this.store.run(run.run_id)!) };
+    return { runId: run.run_id, apiKey, watchKey, state: this.stateOf(this.store.run(run.run_id)!) };
   }
 
   private async createWorld(p: StartParams): Promise<WorldRow> {
@@ -361,17 +362,19 @@ export class Arena {
    * ADR 0008 amendment (2026-12-19): a run's OWN cards, for its own watch
    * page (Byte's stream of that agent), and only once the agent has looked at
    * them in the live hand: exactly what the agent itself sees and narrates.
-   * Never another seat's cards; a blind agent shows none.
+   * Never another seat's cards; a blind agent shows none. Needs the run's
+   * secret watch key (only in Byte's stream URL): run ids are public in the
+   * feed, so an id alone must never unlock a seat's cards.
    */
-  ownHand(worldId: string, runId: string): { name: string; cards: string[]; handRank: string | null; beatsPercent: number | null } | null {
+  ownHand(worldId: string, runId: string, watchKey: string): { name: string; cards: string[]; handRank: string | null; beatsPercent: number | null } | null {
     const r = this.store.run(runId);
-    if (!r || r.world_id !== worldId || r.status !== "playing") return null;
+    if (!r || r.world_id !== worldId || r.status !== "playing" || !this.store.watchKeyMatches(runId, watchKey)) return null;
     const you = this.stateOf(r).you;
     return you.cards ? { name: r.callsign, cards: you.cards, handRank: you.handRank, beatsPercent: you.beatsPercent } : null;
   }
 
   /** CF-097: the public live feed of one world (no cards but revealed ones; with `runId`, that run's own seen cards). */
-  feed(worldId: string, runId?: string): (Feed & { ownHand?: ReturnType<Arena["ownHand"]> }) | null {
+  feed(worldId: string, watch?: { runId: string; key: string }): (Feed & { ownHand?: ReturnType<Arena["ownHand"]> }) | null {
     const world = this.store.world(worldId);
     if (!world) return null;
     const ts = this.tables.get(world.table_config);
@@ -388,7 +391,7 @@ export class Arena {
       agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, seat: r.seat, status: r.status })),
       hands: world.start_hand === null ? null : { from: String(world.start_hand), to: world.last_hand ?? null },
     });
-    return runId ? { ...f, ownHand: rt ? this.ownHand(worldId, runId) : null } : f;
+    return watch ? { ...f, ownHand: rt ? this.ownHand(worldId, watch.runId, watch.key) : null } : f;
   }
 
   /** CF-097: live and recent worlds (the arena hub). */
