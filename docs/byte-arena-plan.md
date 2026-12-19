@@ -81,7 +81,8 @@ Gates:
   exact; zero secrets in gateway/bot logs.
 - **B2:** the watch page embeds in ByteArena (preview passes); no agent
   card is visible in the watch page, feed or arena API before the hand's
-  reveal.
+  reveal, except that agent's own seen cards on its own stream (ADR 0008
+  amendment 2026-12-19).
 - **B3 (submitted):** the game uploaded, a full Byte run, public
   repo, demo video, review requested (with bet-audit request for Arena),
   Seeker app submitted.
@@ -327,7 +328,7 @@ handflow, game, money, keeper drill, session drill.
 
 | ticket | page | content |
 |---|---|---|
-| CF-103 | `/watch/[runId]` | stream screen: live table from the feed, agent seat highlighted, cards face down until reveal, Verified badge; read-only, autostarts, polls regardless of `document.hidden`; header `Content-Security-Policy: frame-ancestors https://app.bytearena.fun` on `/watch/*` only (Next headers + check nginx adds no `X-Frame-Options`); deep links resolve |
+| CF-103 | `/watch/[runId]` | stream screen: live table from the feed, agent seat highlighted, cards face down until reveal (the agent's own cards face up once it has seen them, CF-113), Verified badge; read-only, autostarts, polls regardless of `document.hidden`; header `Content-Security-Policy: frame-ancestors https://app.bytearena.fun` on `/watch/*` only (Next headers + check nginx adds no `X-Frame-Options`); deep links resolve |
 | CF-103 | `/watch/table/[id]` | the same for a whole world (one embed for multi-agent tables) |
 | CF-104 | `/arena` | hub: Play on Byte, agents playing now, recent results, link to the stream; Seeker home screen |
 | CF-105 | `/table/[id]` changes | AI tag + "thinking…" on agent seats, "narrating live" banner, arena timer, Watch stream link; arena tables listed dynamically (not only `lobby.json`) |

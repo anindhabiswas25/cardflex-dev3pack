@@ -14,7 +14,7 @@ import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, dealPositions, handRecordFromHandLog, idl, sessionCommits, SESSION_HAND_COMMITS, type TableRuntime } from "@card-flex/client-sdk";
 import { Store, newApiKey, newId, type Mode, type RunRow, type WorldRow } from "./store.ts";
 import type { Chain, HandLogView } from "./chain.ts";
-import { MOVES, boots, buildFeed, buildState, cardName, handRankName, planMove, turnSeqOf, type AgentState, type Feed, type LastHand, type Move, type SeatInfo, type Size } from "./view.ts";
+import { MOVES, addHand, boots, buildFeed, parseStats, buildState, cardName, handRankName, planMove, turnSeqOf, type AgentState, type Feed, type LastHand, type Move, type SeatInfo, type Size } from "./view.ts";
 
 export interface Bots {
   /** Seats house bots (their own keys, their own process) on these seats; returns their names. */
@@ -357,8 +357,21 @@ export class Arena {
     return { runId: r.run_id, callsign: r.callsign, world: r.world_id, seat: r.seat, status: r.status, table: this.store.world(r.world_id)?.table_config ?? null };
   }
 
-  /** CF-097: the public live feed of one world (no cards but revealed ones). */
-  feed(worldId: string): Feed | null {
+  /**
+   * ADR 0008 amendment (2026-12-19): a run's OWN cards, for its own watch
+   * page (Byte's stream of that agent), and only once the agent has looked at
+   * them in the live hand: exactly what the agent itself sees and narrates.
+   * Never another seat's cards; a blind agent shows none.
+   */
+  ownHand(worldId: string, runId: string): { name: string; cards: string[]; handRank: string | null; beatsPercent: number | null } | null {
+    const r = this.store.run(runId);
+    if (!r || r.world_id !== worldId || r.status !== "playing") return null;
+    const you = this.stateOf(r).you;
+    return you.cards ? { name: r.callsign, cards: you.cards, handRank: you.handRank, beatsPercent: you.beatsPercent } : null;
+  }
+
+  /** CF-097: the public live feed of one world (no cards but revealed ones; with `runId`, that run's own seen cards). */
+  feed(worldId: string, runId?: string): (Feed & { ownHand?: ReturnType<Arena["ownHand"]> }) | null {
     const world = this.store.world(worldId);
     if (!world) return null;
     const ts = this.tables.get(world.table_config);
@@ -366,7 +379,7 @@ export class Arena {
     const current = this.store.openWorldOn(world.table_config)?.world_id === world.world_id;
     const rt = current && ts?.live ? ts.rt : null;
     const runs = this.store.runsIn(worldId);
-    return buildFeed({
+    const f = buildFeed({
       world, rt, live: !!rt, now: this.now(),
       seatInfo: (s) => (rt ? this.seatInfo(world.table_config, rt, s) : { name: `seat ${s}`, kind: "human" }),
       log: current ? ts?.log ?? null : null,
@@ -375,6 +388,7 @@ export class Arena {
       agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, seat: r.seat, status: r.status })),
       hands: world.start_hand === null ? null : { from: String(world.start_hand), to: world.last_hand ?? null },
     });
+    return runId ? { ...f, ownHand: rt ? this.ownHand(worldId, runId) : null } : f;
   }
 
   /** CF-097: live and recent worlds (the arena hub). */
@@ -523,10 +537,12 @@ export class Arena {
     try { const rep = this.chain.verify(record); verified = rep.overall === "VALID"; deck = rep.deck; } catch { verified = null; }
     const order = record.seats.map((s) => s.seat);
     const name = (s: number) => this.seatInfo(w.table_config, rt, s).name;
-    const shown = verified && deck ? order.map((s, k) => {
-      const cards = dealPositions(k, order.length).map((p) => deck![p]);
+    const dealt = new Map<number, number[]>();
+    if (verified && deck) order.forEach((s, k) => dealt.set(s, dealPositions(k, order.length).map((p) => deck![p])));
+    const shown = order.filter((s) => dealt.has(s)).map((s) => {
+      const cards = dealt.get(s)!;
       return { name: name(s), cards: cards.map(cardName), handRank: handRankName(cards) };
-    }) : [];
+    });
     const pot = record.game.payouts.reduce((a, x) => a + BigInt(x), 0n) + BigInt(record.game.rake);
     const bootL = BigInt(record.game.boot);
     ts.lastHand = {
@@ -543,7 +559,9 @@ export class Arena {
           this.store.updateWorld(w.world_id, { hands_done: w.hands_done + 1, last_hand: String(record.hand_no) });
           for (const r of this.store.runsIn(w.world_id)) {
             if (record.seats.some((s) => s.wallet === r.wallet) && r.status !== "finished" && r.started_hand !== null && BigInt(record.hand_no) >= BigInt(r.started_hand)) {
-              this.store.updateRun(r.run_id, { hands_played: r.hands_played + 1 });
+              const seat = record.seats.find((s) => s.wallet === r.wallet)!.seat;
+              const stats = addHand(parseStats(r.stats), record, seat, dealt.get(seat) ?? null);
+              this.store.updateRun(r.run_id, { hands_played: r.hands_played + 1, stats: JSON.stringify(stats) });
             }
           }
           this.store.db.exec("COMMIT");

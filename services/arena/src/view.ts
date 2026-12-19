@@ -46,6 +46,55 @@ export function beatsPercent(cards: number[]): number {
   return Math.round(((below + (upTo - below) / 2) / keys.length) * 100);
 }
 
+// ---------------- per-run counters (what Byte's bets are about) ----------------
+
+/**
+ * Teen Patti counters for one run, counted from REVEALED hands only (the
+ * public hand record), never from a live hand. They only go up, so Byte's
+ * `reach` bets ("does byte reach 3 hands won?") resolve exactly.
+ */
+export type RunStats = {
+  /** Hands this agent won (a split pot counts). */
+  handsWon: number;
+  /** The most boots it took from one pot. */
+  biggestWinBoots: number;
+  /** Hands it won at a Show (the last two compared cards). */
+  showWins: number;
+  /** Hands it won without ever looking at its cards. */
+  blindWins: number;
+  /** Hands it was dealt a Pair or better. */
+  strongHands: number;
+};
+export const NO_STATS: RunStats = { handsWon: 0, biggestWinBoots: 0, showWins: 0, blindWins: 0, strongHands: 0 };
+export function parseStats(s: string | null | undefined): RunStats {
+  if (!s) return { ...NO_STATS };
+  try { return { ...NO_STATS, ...(JSON.parse(s) as Partial<RunStats>) }; } catch { return { ...NO_STATS }; }
+}
+
+export type RevealedHand = {
+  seats: { seat: number }[];
+  game: { boot: string; actions: string; end_reason: number; winners: number[]; payouts: string[] };
+};
+const STRONG = new Set(["pair", "color", "sequence", "pure_sequence", "trail"]);
+
+/** `st` plus one revealed hand for `seat` (`cards` = its verified cards, or null if unverified). */
+export function addHand(st: RunStats, rec: RevealedHand, seat: number, cards: number[] | null): RunStats {
+  const k = rec.seats.findIndex((s) => s.seat === seat);
+  if (k < 0) return st;
+  const out = { ...st };
+  if (cards && STRONG.has(rules.categoryOf(cards))) out.strongHands++;
+  if (!rec.game.winners.includes(seat)) return out;
+  out.handsWon++;
+  const boot = BigInt(rec.game.boot);
+  const won = boots(BigInt(rec.game.payouts[k] ?? "0"), boot);
+  out.biggestWinBoots = Math.max(out.biggestWinBoots, won);
+  if (rec.game.end_reason === 1) out.showWins++;
+  const acts = rec.game.actions.match(/../g) ?? [];
+  const saw = acts.some((h) => { const b = parseInt(h, 16); return b >> 4 === seat && ((b >> 1) & 7) === 0; });
+  if (!saw) out.blindWins++;
+  return out;
+}
+
 /** Lamports as boots, two decimals (what the agent reasons in). */
 export const boots = (lamports: bigint, boot: bigint) => (boot > 0n ? Math.round(Number((lamports * 100n) / boot)) / 100 : 0);
 const bit = (mask: number, s: number) => ((mask >> s) & 1) === 1;
@@ -226,6 +275,8 @@ export function buildState(i: StateInput) {
       cards: seen && i.myCards ? i.myCards.map(cardName) : null,
       handRank: seen && i.myCards ? handRankName(i.myCards) : null,
       beatsPercent: seen && i.myCards ? beatsPercent(i.myCards) : null,
+      // Counters from revealed hands (Byte's bets read these).
+      ...parseStats(run.stats),
     },
     pot: h ? { boots: boots(h.pot, boot), stakeBoots: boots(h.stake, boot), potLimitBoots: boots(h.potLimit, boot) } : null,
     legalMoves: mine ? legalMoves(rt, seat) : [],

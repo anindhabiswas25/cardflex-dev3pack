@@ -121,6 +121,13 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2026-12-19 — CF-113 (Byte request): an agent's stream (`/watch/<runId>`) shows
+  its own cards face up, bigger, once it has seen them (ADR 0008 amendment);
+  every other seat stays face down until the reveal. Byte bets now ask Teen
+  Patti questions: hands won, boots won in one pot, Show wins, hands won blind,
+  Pair-or-better hands dealt (new `you.*` counters from revealed hands; runs
+  table gains `stats`), plus win, top finish and stack. Arena tests 35/35, web
+  typecheck clean. Needs a dev3pack redeploy and the Byte document re-uploaded.
 - 2026-11-29 — CF-110: APK published as a GitHub release of cardflex-dev3pack
   (`releases/latest`, asset `card-flex.apk`, not in git); README links it. The site
   shows X (@cardflexfun) and GitHub (cardflex-dev3pack) links.

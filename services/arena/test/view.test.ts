@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@solana/web3.js";
 import { PHASE, decodeAccount, discriminatorOf, rules, sizeOf, type TableRuntime } from "@card-flex/client-sdk";
-import { beatsPercent, buildState, cardName, describeActions, handRankName, legalMoves, planMove } from "../src/view.ts";
+import { NO_STATS, addHand, beatsPercent, buildState, parseStats, cardName, describeActions, handRankName, legalMoves, planMove } from "../src/view.ts";
 import type { RunRow, WorldRow } from "../src/store.ts";
 
 const BOOT = 1_000_000n;
@@ -111,4 +111,34 @@ test("action log in words; card names; hand ranks", () => {
   assert.equal(cardName(51), "A♠");
   assert.equal(handRankName([0, 13, 3]), "Pair"); // 2♣ 2♦ 5♣
   assert.ok(beatsPercent([0, 15, 29]) < 5, "2-4-5 offsuit is near the bottom");
+});
+
+test("run counters: from the revealed hand record only; Show, blind and Pair-or-better counted right", () => {
+  // Seats 2 and 4 dealt (in that order); seat 4 saw its cards (action byte: seat<<4 | code<<1, SEE = 0).
+  const see4 = ((4 << 4) | 0).toString(16).padStart(2, "0");
+  const rec = (winners: number[], endReason: number, actions = see4) => ({
+    seats: [{ seat: 2 }, { seat: 4 }],
+    game: { boot: String(BOOT), actions, end_reason: endReason, winners, payouts: winners.length ? ["0", String(12n * BOOT)].map((x, k) => (winners.includes([2, 4][k]) ? String(12n * BOOT) : "0")) : ["0", "0"] },
+  });
+  let pair: number[] = [], high: number[] = [];
+  for (let a = 0; a < 52 && (!pair.length || !high.length); a++) for (let b = a + 1; b < 52; b++) for (let c = b + 1; c < 52; c++) {
+    const k = rules.categoryOf([a, b, c]);
+    if (k === "pair" && !pair.length) pair = [a, b, c];
+    if (k === "high_card" && !high.length) high = [a, b, c];
+  }
+  // Seat 2 wins blind at a Show with a Pair.
+  let st = addHand({ ...NO_STATS }, rec([2], 1), 2, pair);
+  assert.deepEqual(st, { handsWon: 1, biggestWinBoots: 12, showWins: 1, blindWins: 1, strongHands: 1 });
+  // Seat 4 saw its cards and won (last player standing): no blind win, no Show win.
+  const st4 = addHand({ ...NO_STATS }, rec([4], 0), 4, high);
+  assert.deepEqual(st4, { handsWon: 1, biggestWinBoots: 12, showWins: 0, blindWins: 0, strongHands: 0 });
+  // A lost hand counts only the dealt Pair; an unverified hand (no cards) counts nothing extra.
+  st = addHand(st, rec([4], 0), 2, pair);
+  assert.equal(st.handsWon, 1); assert.equal(st.strongHands, 2);
+  assert.deepEqual(addHand(st, rec([4], 0), 2, null), st);
+  // A seat not in the hand is unchanged; stored JSON round-trips, junk reads as zeros.
+  assert.deepEqual(addHand(st, rec([2], 1), 5, pair), st);
+  assert.deepEqual(parseStats(JSON.stringify(st)), st);
+  assert.deepEqual(parseStats("{oops"), NO_STATS);
+  assert.deepEqual(parseStats(null), NO_STATS);
 });

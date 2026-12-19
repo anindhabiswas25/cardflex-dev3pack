@@ -118,7 +118,8 @@ export function arenaHandler(arena: Arena) {
     if (m === "GET" && p === "/v1/public/worlds") return { status: 200, body: arena.worlds() };
     const wf = /^\/v1\/public\/worlds\/([\w-]{1,40})$/.exec(p);
     if (m === "GET" && wf) {
-      const f = arena.feed(wf[1]);
+      const run = url.searchParams.get("run");
+      const f = arena.feed(wf[1], run && /^[\w-]{1,40}$/.test(run) ? run : undefined);
       return f ? { status: 200, body: f } : { status: 404, body: { error: "unknown world" } };
     }
     // Public (no auth): which world and seat a run is (the watch page, A5).

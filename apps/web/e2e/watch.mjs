@@ -36,15 +36,17 @@ try {
   await p.goto(`${WEB}/watch/${RUN}`);
   await p.waitFor(`document.querySelectorAll('[data-testid^="watch-seat-"]').length >= 2`, 60_000);
   check("live table with seats", true, `${await p.eval(`document.querySelectorAll('[data-testid^="watch-seat-"]').length`)} seats`);
-  // During betting: only backs.
+  // During betting: backs everywhere except the watched agent's own seen cards (CF-113, ADR 0008 amendment).
   const betting = await p.waitFor(`document.querySelector('[data-testid="watch-pot"]') ? 1 : 0`, 120_000, 300).catch(() => 0);
   if (betting) {
-    const faces = await p.eval(`[...document.querySelectorAll('.tb-hand img')].filter((i) => !i.src.includes('/cards/back-')).length`);
-    const backs = await p.eval(`[...document.querySelectorAll('.tb-hand img')].filter((i) => i.src.includes('/cards/back-')).length`);
-    check("while betting, no card face on screen", faces === 0 && backs > 0, `${backs} backs, ${faces} faces`);
-    // Not only on screen: nowhere in the page (DOM, attributes, inline data).
-    const leak = await p.eval(`(() => { const h = document.documentElement.outerHTML; return (h.match(/\\/cards\\/(?:[2-9]|10|[JQKA])[cdhs]\\.webp/g) || []).length + (document.body.innerText.match(/(?:^|\\s)(?:[2-9]|10|[JQKA])[♣♦♥♠]/g) || []).length; })()`);
-    check("while betting, no card face or card name anywhere in the DOM", leak === 0, `${leak} hits`);
+    const others = `[...document.querySelectorAll('.tb-seat:not(.cfw-focus) .tb-hand img')]`;
+    const faces = await p.eval(`${others}.filter((i) => !i.src.includes('/cards/back-')).length`);
+    const backs = await p.eval(`${others}.filter((i) => i.src.includes('/cards/back-')).length`);
+    const own = await p.eval(`[...document.querySelectorAll('.cfw-focus .tb-hand img')].filter((i) => !i.src.includes('/cards/back-')).length`);
+    check("while betting, no other seat's card face on screen; the agent's own 0 or 3", faces === 0 && backs > 0 && (own === 0 || own === 3), `${backs} backs, ${faces} faces, own ${own}`);
+    // Not only on screen: nowhere in the page outside the watched agent's own seat (DOM, attributes, inline data).
+    const leak = await p.eval(`(() => { const d = document.documentElement.cloneNode(true); d.querySelectorAll('.cfw-focus').forEach((n) => n.remove()); const h = d.outerHTML; return (h.match(/\\/cards\\/(?:[2-9]|10|[JQKA])[cdhs]\\.webp/g) || []).length + (d.textContent.match(/(?:^|\\s)(?:[2-9]|10|[JQKA])[♣♦♥♠]/g) || []).length; })()`);
+    check("while betting, no other seat's card face or card name anywhere in the DOM", leak === 0, `${leak} hits`);
     await p.shot(`${dir}/watch-betting.png`);
   } else check("saw a betting round", false);
   // After a hand: faces with the verified result.

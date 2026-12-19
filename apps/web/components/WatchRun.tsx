@@ -17,5 +17,5 @@ export function WatchRun({ runId }: { runId: string }) {
     go();
     return () => { off = true; };
   }, [runId]);
-  return <WatchTable world={run ? run.world : run === null ? "__none__" : null} focus={run?.callsign ?? null} />;
+  return <WatchTable world={run ? run.world : run === null ? "__none__" : null} focus={run?.callsign ?? null} runId={runId} />;
 }

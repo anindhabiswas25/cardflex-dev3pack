@@ -38,6 +38,8 @@ export type RunRow = {
   verified?: number;
   /** Moves that landed (state/wait calls don't count). */
   moves?: number;
+  /** Per-run hand counters (JSON `RunStats`, view.ts) for Byte's bets; from revealed hands only. */
+  stats?: string | null;
   /** 'byte' (started from a Byte game) or 'api' (a developer's own agent, with its agent key). */
   source?: string;
 };
@@ -86,6 +88,7 @@ export class Store {
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN verified INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN moves INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     try { this.db.exec(`ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'byte'`); } catch { /* already there */ }
+    try { this.db.exec(`ALTER TABLE runs ADD COLUMN stats TEXT`); } catch { /* already there */ }
     // Developers' own agents: a name (case-insensitive, unique) bound to a key.
     this.db.exec(`CREATE TABLE IF NOT EXISTS agent_keys (name TEXT PRIMARY KEY COLLATE NOCASE, key_hash TEXT UNIQUE NOT NULL, created_at INTEGER NOT NULL)`);
   }
@@ -161,4 +164,4 @@ export class Store {
 }
 
 // Every run column except the api key hash (never read back out).
-const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, moves, source";
+const RUN_COLS = "run_id, callsign, world_id, seat, wallet, session, status, deposit, boot, created_at, started_hand, hands_played, final_stack, paid, placed, end_reason, ended_at, last_error, verified, moves, source, stats";

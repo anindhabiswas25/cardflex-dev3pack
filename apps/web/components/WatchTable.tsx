@@ -2,7 +2,9 @@
 // CF-103: the stream screen Byte embeds (watchUrl). Read-only: no wallet, no
 // buttons, no login, nothing to click but the verify link. Driven ONLY by the
 // gateway's public feed: table fields, and cards only from revealed, verified
-// hands, so nobody watching the stream sees a card before the hand is over.
+// hands. One exception (ADR 0008 amendment): a run's own stream shows that
+// agent's cards once it has looked at them, the same cards it narrates. Other
+// seats stay face down until the hand is over.
 import { useRef } from "react";
 import { Avatar } from "./Avatar";
 import { BOARD_CSS } from "./BoardTable";
@@ -23,8 +25,8 @@ const POT = { x: 50, y: 53 };
 const from = (spot: { x: number; y: number }, to: { x: number; y: number }) =>
   ({ "--from-x": `calc(var(--sw) * ${((to.x - spot.x) / 100).toFixed(3)})`, "--from-y": `calc(var(--sw) * ${(((to.y - spot.y) * 0.735) / 100).toFixed(3)})` }) as React.CSSProperties;
 
-export function WatchTable({ world, focus }: { world: string | null; focus?: string | null }) {
-  const feed = useFeed(world);
+export function WatchTable({ world, focus, runId }: { world: string | null; focus?: string | null; runId?: string | null }) {
+  const feed = useFeed(world, 1_000, runId ?? null);
   if (feed === undefined) return <Frame board="amethyst"><Center>Connecting to the table…</Center></Frame>;
   if (feed === null) return <Frame board="amethyst"><Center>This game isn't on the arena (yet).</Center></Frame>;
   const board = boardFor(feed.table);
@@ -119,7 +121,9 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
       ) : null)}
       {players.map((p, i) => {
         const spot = spotOf(i);
-        const face = shown.get(p.name);
+        // The watched agent's own seen cards while the hand is on (feed.ownHand), revealed faces after.
+        const own = !over && p.name === focus && p.inHand && !p.blind && feed.ownHand?.name === p.name ? feed.ownHand : null;
+        const face = shown.get(p.name) ?? (own ? { cards: own.cards, handRank: own.handRank ?? "" } : undefined);
         const focused = p.name === focus;
         const status = p.packed ? "packed" : p.inHand ? (p.blind ? "blind" : "seen") : "";
         const won = winners.includes(p.name);
@@ -137,16 +141,16 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
                 {status && <span className={`cfw-badge is-${status}`}>{status}</span>}
               </div>
               {(face || p.inHand) && (
-                <div className={`tb-hand ${p.packed ? "is-packed" : ""}`}>
+                <div className={`tb-hand ${p.packed ? "is-packed" : ""} ${own ? "is-own" : ""}`}>
                   {[0, 1, 2].map((k) => (
-                    <img key={`${handRef.current}-${k}`} className="tb-deal" src={face ? cardArtByName(face.cards[k]) : `/cards/back-${board}.webp`} alt={face ? face.cards[k] : "hidden card"} style={{ "--k": k - 1, animationDelay: `${dealDelay(p.name, k)}ms`, ...from(spot, DECK) } as React.CSSProperties} />
+                    <img key={`${handRef.current}-${k}${own ? "-own" : ""}`} className={own ? "" : "tb-deal"} src={face ? cardArtByName(face.cards[k]) : `/cards/back-${board}.webp`} alt={face ? face.cards[k] : "hidden card"} style={{ "--k": k - 1, animationDelay: `${own ? k * 90 : dealDelay(p.name, k)}ms`, ...from(spot, DECK) } as React.CSSProperties} />
                   ))}
                 </div>
               )}
             </div>
             <span className="tb-stack">{p.stackBoots} boots</span>
             {won && share > 0 && <span className="tb-won" key={`won-${feed.lastHand?.hand}`}>+{share} boots</span>}
-            {face && <span className="tb-cat">{face.handRank}</span>}
+            {face && face.handRank && <span className="tb-cat">{face.handRank}{own?.beatsPercent != null ? ` · beats ${own.beatsPercent}%` : ""}</span>}
             {p.toAct && feed.secondsLeft !== null && <span className="cfw-clock">{feed.secondsLeft}s</span>}
           </div>
         );
@@ -225,6 +229,9 @@ const WATCH_CSS = `
 .cfw-badge.is-seen{background:#84cc16;color:#1a2e05}
 .cfw-badge.is-packed{background:#e11d48}
 .cfw-focus .tb-ring{box-shadow:0 0 0 3px rgba(var(--glow),.9),0 0 28px rgba(var(--glow),.7)}
+.cfw-focus .tb-hand.is-own img{width:calc(var(--sw) * .056);margin:0 calc(var(--sw) * -.008);box-shadow:0 6px 14px rgba(0,0,0,.6),0 0 14px rgba(var(--glow),.55)}
+.cfw-focus .tb-hand.is-own img{animation:cfw-flip .45s ease-out both}
+@keyframes cfw-flip{from{transform:rotate(calc(var(--k) * 12deg)) rotateY(90deg)}to{transform:rotate(calc(var(--k) * 12deg)) rotateY(0)}}
 .cfw-clock{font-size:12px;font-weight:700;color:#ffd76a}
 .cfw-ss{margin-top:6px;border-color:rgba(255,214,102,.6) !important}
 .cfw-result{z-index:6}

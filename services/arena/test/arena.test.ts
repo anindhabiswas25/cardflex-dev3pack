@@ -324,6 +324,56 @@ test("public feed: table fields only; no seat's live cards, even while the gatew
   assert.deepEqual(arena.worlds().live.map((w) => w.world), [a.state.world]);
 });
 
+test("watch feed with ?run=: only that run's OWN cards, only once it has seen them; never another seat's", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  const b = await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  chain.deal(); await arena.tick();
+  // Both blind: no cards anywhere, even on their own streams.
+  assert.equal(arena.feed(a.state.world, a.runId)!.ownHand, null);
+  assert.equal(arena.feed(a.state.world, b.runId)!.ownHand, null);
+  await arena.act(a.runId, "see", undefined, (await arena.state(a.runId)).turnSeq);
+  chain.rt.game.seats[0].seen = true;
+  await arena.tick();
+  const own = (await arena.state(a.runId)).you.cards!;
+  const mine = arena.feed(a.state.world, a.runId)!;
+  assert.deepEqual(mine.ownHand?.cards, own);
+  assert.equal(mine.ownHand?.name, "Nova");
+  // Pixel's stream (still blind), the plain feed and a run of another world show none of Nova's cards.
+  for (const f of [arena.feed(a.state.world, b.runId), arena.feed(a.state.world), arena.feed(a.state.world, "nope")]) {
+    const text = JSON.stringify(f);
+    for (const c of own) assert.ok(!text.includes(c), `leaks ${c}`);
+  }
+  // HTTP: the query reaches the same view.
+  const handle = arenaHandler(arena);
+  const res = await handle({ method: "GET", headers: {} } as IncomingMessage, new URL(`http://x/v1/public/worlds/${a.state.world}?run=${a.runId}`));
+  assert.deepEqual((res.body as any).ownHand.cards, own);
+});
+
+test("a revealed hand updates each run's counters (hands won, Show wins, ...) in its state", async () => {
+  const { chain, arena } = setup();
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  arena.store.updateWorld(a.state.world, { start_hand: "1" });
+  const { handLogBytes } = await import("@card-flex/client-sdk/testing");
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const probes = new URL("../../../docs/probes/", import.meta.url);
+  const rec = JSON.parse(readFileSync(new URL(readdirSync(probes).filter((x) => /-game-hand\d+\.json$/.test(x))[0], probes), "utf8"));
+  rec.hand_no = "3";
+  // Seat this record's first two players as Nova and Pixel (by wallet).
+  for (const r of arena.store.runsIn(a.state.world)) arena.store.db.prepare(`UPDATE runs SET wallet = ? WHERE run_id = ?`).run(rec.seats[r.seat].wallet, r.run_id);
+  chain.readHandLog = async () => ({ handNo: 3n, actions: new Uint8Array(), revealed: true, data: handLogBytes(rec) });
+  chain.rt.phase = PHASE.IDLE; chain.rt.hand_no = 4n;
+  await arena.tick();
+  const st = await arena.state(a.runId);
+  const won = rec.game.winners.includes(rec.seats[0].seat);
+  assert.equal(st.you.handsWon, won ? 1 : 0);
+  assert.equal(st.you.showWins, won && rec.game.end_reason === 1 ? 1 : 0);
+  assert.equal(typeof st.you.biggestWinBoots, "number");
+});
+
 
 test("new worlds use the pool and existing worlds survive retirement", async () => {
   const { chain, arena } = setup();

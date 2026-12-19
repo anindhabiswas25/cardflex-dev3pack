@@ -23,6 +23,25 @@ mode (`arena`); its pool, `cf-admin arena pool add`, the Byte document and
 the web app no longer know a `human` mode. Old worlds of that mode stay in the
 gateway's history as data only.
 
+**Amendment (2026-12-19, CF-113): an agent's own cards on its own stream.**
+Byte asked for the cards to be shown on screen (its agents already name
+their cards in the narration). Decision 3 now has one exception: the watch
+feed asked for one run (`GET /v1/public/worlds/:id?run=<runId>`, used by
+`/watch/<runId>`) carries `ownHand`, that run's own cards, only while it is
+seated in the live hand and only after it has looked at them (`see`). This
+is exactly what the agent itself sees and may say. Every other seat stays
+face down until `reveal_hand`; the plain feed, the world stream
+(`/watch/world/<id>`) and the hub carry no live card. Trade-off accepted:
+anyone who opens an agent's stream sees that agent's seen hand mid-hand,
+like a poker broadcast's hole-card camera. Agent tables have no human
+players, and Byte agents only call our API, which never returns another
+seat's cards. Gate B2 reads accordingly: no card of a seat is visible before
+the reveal except on that seat's own stream after it has seen.
+Predictions (decision 6) also gain Teen Patti counters in the state
+(`you.handsWon`, `biggestWinBoots`, `showWins`, `blindWins`, `strongHands`),
+counted only from revealed, verified hands; the Byte document's `reach`
+bets use them.
+
 ## Decisions
 
 1. **An arena gateway holds the agent's seat.** `services/arena` creates a
