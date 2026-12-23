@@ -33,7 +33,7 @@ This is a Trusted Web Activity: nothing here changes the web app.
 | | |
 |---|---|
 | Package | `com.cardflex.app` (fixed forever once published) |
-| Wraps | `https://dev3pack.189-72-154-215.sslip.io`, start `/` (the whole app), landscape |
+| Wraps | `https://dev3pack.189-72-154-215.sslip.io` — the **old** address (the site moved to `https://dev3pack.200-141-10-27.sslip.io` on 2026-12-23), so this build no longer works: rebuild with the new `PUBLIC_HOST` and a higher `appVersionCode`. Start `/` (the whole app), landscape |
 | APK | GitHub release [`v0.1.0`](https://github.com/anindhabiswas25/cardflex-dev3pack/releases/tag/v0.1.0) (3 MB, versionName 0.1.0, versionCode 1, min SDK 24, target 36, signature v2 + v3, no native code). Built at `~/cardflex-android/out/card-flex.apk`; APKs are never committed |
 | Signing key | `~/.config/cardflex/twa/keystore.jks` + `keystore.password` (alias `cardflex`). **Back both up.** Losing them means a new listing. SHA-256 `3F:E7:A2:53:87:8E:F8:1D:9C:00:69:93:23:03:91:75:7B:AD:4C:53:57:6E:9E:68:A8:CB:F9:42:85:51:96:16` |
 | Asset links | `TWA_PACKAGE` / `TWA_SHA256` in `~/.config/cardflex/dev/dev.env`; the web build serves them at `/.well-known/assetlinks.json` and `deploy-dev3pack.sh` checks it. Google's checker: `linked: true` |

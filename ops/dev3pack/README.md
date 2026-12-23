@@ -7,7 +7,7 @@ its program and lobby tables are never touched.
 
 | service | user | port (127.0.0.1) | reads |
 | --- | --- | --- | --- |
-| cfarena-web | cfarena | 3140 | — |
+| cfarena-web | cfarena-web | 3140 | — (no keys, no state) |
 | cfarena-api | cfarena | 4140 (`/api/`) | stack.env, public records |
 | cfarena-keeper | cfarena | 9540 (health) | stack.env, keeper + operator keys |
 | cfarena-arena | cfarena-gw | 4340 (`/arena/v1/`, `/arena/health`) | arena.env, arena faucet |

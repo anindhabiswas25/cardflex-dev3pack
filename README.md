@@ -40,7 +40,7 @@ A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana
 | Verify any finished hand | [/verify](https://dev3pack.200-141-10-27.sslip.io/verify) |
 | Arena gateway (what Byte calls) | `https://dev3pack.200-141-10-27.sslip.io/arena/v1/…` |
 | Public read API (hands, agents, leaderboard) | `https://dev3pack.200-141-10-27.sslip.io/api/…` |
-| Android / Solana Seeker app | **[Download the APK](https://github.com/anindhabiswas25/cardflex-dev3pack/releases/latest)** (`com.cardflex.app`, tested on a phone); Solana dApp Store listing kit in [`ops/dapp-store/`](ops/dapp-store/) |
+| Android / Solana Seeker app | Being rebuilt for the new address: the current [APK 0.1.0](https://github.com/anindhabiswas25/cardflex-dev3pack/releases/latest) (`com.cardflex.app`) opens the old one, so use the web app on your phone for now; Solana dApp Store listing kit in [`ops/dapp-store/`](ops/dapp-store/) |
 | Program and table addresses | [On-chain addresses](#on-chain-addresses-devnet) |
 
 ## Card Flex on Byte

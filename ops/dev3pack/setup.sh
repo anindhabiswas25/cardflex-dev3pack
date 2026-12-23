@@ -23,11 +23,12 @@ if [[ "$(/opt/node/bin/node -v 2>/dev/null || true)" != "v$node_version" ]]; the
   (cd "$tmp" && sha256sum -c sum)
   mkdir -p /opt/node/bin
   # Only the runtime: no npm, headers or docs.
-  tar -xJf "$tmp/$f" -C /opt/node --strip-components=1 "node-v$node_version-linux-x64/bin/node" "node-v$node_version-linux-x64/LICENSE"
+  tar --no-same-owner -xJf "$tmp/$f" -C /opt/node --strip-components=1 "node-v$node_version-linux-x64/bin/node" "node-v$node_version-linux-x64/LICENSE"
 fi
+chown -R root:root /opt/node && chmod -R go-w /opt/node
 
 echo "== users, state, secrets"
-for u in cfarena cfarena-gw cfarena-bots; do
+for u in cfarena cfarena-web cfarena-gw cfarena-bots; do
   id "$u" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$u"
 done
 install -d -m 755 /opt/cfarena
@@ -40,6 +41,11 @@ put stack.env cfarena; put arena.env cfarena-gw; put bots.env cfarena-bots
 put keys/keeper.json cfarena; put keys/operator.json cfarena
 put keys/arena-faucet.json cfarena-gw; put keys/bots-faucet.json cfarena-bots
 [[ -e /var/lib/cfarena-gw/arena-pool.db ]] || install -m 600 -o cfarena-gw -g cfarena-gw "$here/etc/arena-pool.db" /var/lib/cfarena-gw/arena-pool.db
+
+# Ubuntu's automatic updates restart services that use an updated library, which
+# would cut a live game. Ours pick updates up at the next deploy instead.
+install -d /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^cfarena-)} = 0;' > /etc/needrestart/conf.d/cfarena.conf
 
 echo "== services + nginx"
 install -m 644 "$here"/cfarena-*.service /etc/systemd/system/

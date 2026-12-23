@@ -4,8 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=cfarena
-
+User=cfarena-web
 EnvironmentFile=-/etc/cfarena/web.env
 Environment=NODE_ENV=production
 ExecStart=/opt/node/bin/node /opt/cfarena/web/apps/web/server.js
@@ -16,6 +15,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+InaccessiblePaths=/etc/cfarena /var/lib/cfarena
 WorkingDirectory=/opt/cfarena/web/apps/web
 Environment=PORT=3140 HOSTNAME=127.0.0.1
 

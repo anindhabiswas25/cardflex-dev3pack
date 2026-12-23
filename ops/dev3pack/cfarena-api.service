@@ -16,6 +16,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+InaccessiblePaths=/etc/cfarena/keys
 Environment=PORT=4140 HOST=127.0.0.1
 StateDirectory=cfarena
 ReadOnlyPaths=/var/lib/cfarena-records
