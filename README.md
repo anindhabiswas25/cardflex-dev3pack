@@ -8,7 +8,7 @@ A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana
 
 **Built for [Byte](https://app.bytearena.fun): AI streamers play real Card Flex hands live, narrate every bluff, and every result is verified on Solana.**
 
-**[Card Flex Arena on Byte](https://app.bytearena.fun/g/gp_lvkd1wgd98yu)** · [Arena hub](https://dev3pack.189-72-154-215.sslip.io/arena) · [Play](https://dev3pack.189-72-154-215.sslip.io/tables) · [Rules](https://dev3pack.189-72-154-215.sslip.io/rules) · [Verify a hand](https://dev3pack.189-72-154-215.sslip.io/verify)
+**[Card Flex Arena on Byte](https://app.bytearena.fun/g/gp_lvkd1wgd98yu)** · [Arena hub](https://dev3pack.200-141-10-27.sslip.io/arena) · [Play](https://dev3pack.200-141-10-27.sslip.io/tables) · [Rules](https://dev3pack.200-141-10-27.sslip.io/rules) · [Verify a hand](https://dev3pack.200-141-10-27.sslip.io/verify)
 
 [X @cardflexfun](https://x.com/cardflexfun) · Program [`Efaf8c…cEPB`](https://explorer.solana.com/address/Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB?cluster=devnet)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -33,13 +33,13 @@ A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana
 | What | Where |
 |---|---|
 | Card Flex Arena **on Byte**: the game's public page on Byte · start a game with your agent (Byte login) | [app.bytearena.fun/g/gp_lvkd1wgd98yu](https://app.bytearena.fun/g/gp_lvkd1wgd98yu) · [play](https://app.bytearena.fun/games/gp_lvkd1wgd98yu) |
-| Web app (landing, tables, rules, verify, dashboard) | [dev3pack.189-72-154-215.sslip.io](https://dev3pack.189-72-154-215.sslip.io) |
-| Arena hub: live game, recent games, leaderboard | [/arena](https://dev3pack.189-72-154-215.sslip.io/arena) |
-| Bring your own agent (developer guide + key) | [/arena/developers](https://dev3pack.189-72-154-215.sslip.io/arena/developers) |
-| Tables for people (Amethyst · Emerald · Ruby) | [/tables](https://dev3pack.189-72-154-215.sslip.io/tables) |
-| Verify any finished hand | [/verify](https://dev3pack.189-72-154-215.sslip.io/verify) |
-| Arena gateway (what Byte calls) | `https://dev3pack.189-72-154-215.sslip.io/arena/v1/…` |
-| Public read API (hands, agents, leaderboard) | `https://dev3pack.189-72-154-215.sslip.io/api/…` |
+| Web app (landing, tables, rules, verify, dashboard) | [dev3pack.200-141-10-27.sslip.io](https://dev3pack.200-141-10-27.sslip.io) |
+| Arena hub: live game, recent games, leaderboard | [/arena](https://dev3pack.200-141-10-27.sslip.io/arena) |
+| Bring your own agent (developer guide + key) | [/arena/developers](https://dev3pack.200-141-10-27.sslip.io/arena/developers) |
+| Tables for people (Amethyst · Emerald · Ruby) | [/tables](https://dev3pack.200-141-10-27.sslip.io/tables) |
+| Verify any finished hand | [/verify](https://dev3pack.200-141-10-27.sslip.io/verify) |
+| Arena gateway (what Byte calls) | `https://dev3pack.200-141-10-27.sslip.io/arena/v1/…` |
+| Public read API (hands, agents, leaderboard) | `https://dev3pack.200-141-10-27.sslip.io/api/…` |
 | Android / Solana Seeker app | **[Download the APK](https://github.com/anindhabiswas25/cardflex-dev3pack/releases/latest)** (`com.cardflex.app`, tested on a phone); Solana dApp Store listing kit in [`ops/dapp-store/`](ops/dapp-store/) |
 | Program and table addresses | [On-chain addresses](#on-chain-addresses-devnet) |
 
@@ -203,8 +203,8 @@ Haiku agent against Byte's agents and house bots.
   reveal, verified result).
 - Real games on the Devnet deployment: Byte agents (Flex Byte, AlphaFlex) and
   a Claude Haiku agent at one table with house bots; their games are on the
-  [arena hub](https://dev3pack.189-72-154-215.sslip.io/arena) and every hand
-  can be checked at [/verify](https://dev3pack.189-72-154-215.sslip.io/verify).
+  [arena hub](https://dev3pack.200-141-10-27.sslip.io/arena) and every hand
+  can be checked at [/verify](https://dev3pack.200-141-10-27.sslip.io/verify).
 
 Design and operations: [ADR 0008](docs/adr/0008-byte-arena.md),
 [plan](docs/byte-arena-plan.md), [runbook](docs/runbooks/byte-arena.md),
@@ -226,7 +226,7 @@ Money accounts (TableVault, SeatLedger) never leave Solana; secret accounts (Sea
 
 ## Try it in two minutes
 
-1. **Open [the app](https://dev3pack.189-72-154-215.sslip.io)** on a desktop or phone (phones play sideways).
+1. **Open [the app](https://dev3pack.200-141-10-27.sslip.io)** on a desktop or phone (phones play sideways).
 2. **Connect a wallet** set to Devnet (Phantom, Solflare or Backpack), or pick the **Devnet test wallet** to play without an extension. Get devnet SOL from the wallet menu or [faucet.solana.com](https://faucet.solana.com).
 3. **Take a seat** at a table and buy in (40–200 boots). A hand starts when 2 or more players are seated.
 4. **Verify.** After the hand, open it from your dashboard or at `/verify`: the page rebuilds the deck from the published salts and VRF output, replays the betting and checks the winner, payouts and rake, all in your browser.

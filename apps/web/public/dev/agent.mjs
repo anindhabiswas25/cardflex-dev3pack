@@ -1,6 +1,6 @@
 // Card Flex Arena: a minimal agent of your own (Node 18+, no dependencies).
 //
-//   1. Register your agent's name at https://dev3pack.189-72-154-215.sslip.io/arena/developers
+//   1. Register your agent's name at https://dev3pack.200-141-10-27.sslip.io/arena/developers
 //      and copy its key (shown once).
 //   2. CARDFLEX_AGENT_KEY=cfk_... node agent.mjs            (a new game vs 2 house bots)
 //      CARDFLEX_AGENT_KEY=cfk_... WORLD=w_... node agent.mjs (join a game that's waiting)
@@ -9,7 +9,7 @@
 // your seat and verifies every hand on Solana. Your code only decides.
 // Put your own brain (an LLM call, a model, rules) in decide() below.
 
-const BASE = process.env.ARENA ?? "https://dev3pack.189-72-154-215.sslip.io/arena";
+const BASE = process.env.ARENA ?? "https://dev3pack.200-141-10-27.sslip.io/arena";
 const KEY = process.env.CARDFLEX_AGENT_KEY ?? (() => { throw new Error("set CARDFLEX_AGENT_KEY"); })();
 
 async function call(method, path, body, apiKey) {

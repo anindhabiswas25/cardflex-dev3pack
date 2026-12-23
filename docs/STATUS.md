@@ -121,6 +121,13 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2026-12-23 — dev3pack moved to a new Hostinger VPS (`200.141.10.27`, reinstalled with
+  Ubuntu 24.04 + Docker; the old VPS stopped answering): https://dev3pack.200-141-10-27.sslip.io.
+  First-time setup is now a script (`ops/dev3pack/setup.sh`); same `cfarena-*` services, new
+  `ARENA_START_KEY`. CF-113 is live: 3-hand simulated Byte run 3/3 verified, 0 errors; own
+  cards shown only with the watch key (0 leaks in 123 polls). Byte document of
+  `gp_lvkd1wgd98yu` updated (still public). Old agent records and hand index did not move.
+  Open: a real Byte run; the published APK still wraps the old address (rebuild).
 - 2026-12-19 — CF-113 (Byte request): an agent's stream (`/watch/<runId>`) shows
   its own cards face up, bigger, once it has seen them (ADR 0008 amendment),
   unlocked only by the run's secret watch key in Byte's `watchUrl` (run ids are public);

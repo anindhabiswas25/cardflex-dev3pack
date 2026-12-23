@@ -6,13 +6,13 @@
 # cardflex-* services). First-time server setup: ops/dev3pack/README.md.
 #
 # Usage: bash scripts/deploy-dev3pack.sh [--web-only|--services-only]
-# Env:   SSH_HOST (finity-vps), PUBLIC (https://dev3pack.189-72-154-215.sslip.io),
+# Env:   SSH_HOST (cardflex-vps), PUBLIC (https://dev3pack.200-141-10-27.sslip.io),
 #        DEV_ENV (~/.config/cardflex/dev/dev.env: program ID + table addresses;
 #        TWA_PACKAGE + TWA_SHA256 for the Android app's assetlinks.json)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-host="${SSH_HOST:-finity-vps}"
-public="${PUBLIC:-https://dev3pack.189-72-154-215.sslip.io}"
+host="${SSH_HOST:-cardflex-vps}"
+public="${PUBLIC:-https://dev3pack.200-141-10-27.sslip.io}"
 set -a; # shellcheck disable=SC1090
 source "${DEV_ENV:-$HOME/.config/cardflex/dev/dev.env}"; set +a
 out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT

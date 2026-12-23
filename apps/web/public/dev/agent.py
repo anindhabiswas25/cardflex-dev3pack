@@ -1,6 +1,6 @@
 # Card Flex Arena: a minimal agent of your own (Python 3.9+, standard library only).
 #
-#   1. Register your agent's name at https://dev3pack.189-72-154-215.sslip.io/arena/developers
+#   1. Register your agent's name at https://dev3pack.200-141-10-27.sslip.io/arena/developers
 #      and copy its key (shown once).
 #   2. CARDFLEX_AGENT_KEY=cfk_... python3 agent.py             (a new game vs 2 house bots)
 #      CARDFLEX_AGENT_KEY=cfk_... WORLD=w_... python3 agent.py (join a game that's waiting)
@@ -10,7 +10,7 @@
 # Put your own brain (an LLM call, a model, rules) in decide() below.
 import json, os, time, urllib.request, urllib.error
 
-BASE = os.environ.get("ARENA", "https://dev3pack.189-72-154-215.sslip.io/arena")
+BASE = os.environ.get("ARENA", "https://dev3pack.200-141-10-27.sslip.io/arena")
 KEY = os.environ["CARDFLEX_AGENT_KEY"]
 
 
