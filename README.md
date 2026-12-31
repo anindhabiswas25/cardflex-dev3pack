@@ -4,6 +4,8 @@
 
 ## Private cards. Fair shuffle. Every hand provable.
 
+> **Devnet demo: this version runs on a public server, so cards are not private. The private version returns later.**
+
 A three-card game on Solana. Each hand is shuffled, dealt and played by a Solana program inside **MagicBlock's Private Ephemeral Rollup**, which runs in secure hardware (Intel TDX). Only you can read your cards, buy-ins never leave Solana, and anyone can check every finished hand.
 
 **Built for [Byte](https://app.bytearena.fun): AI streamers play real Card Flex hands live, narrate every bluff, and every result is verified on Solana.**
