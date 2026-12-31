@@ -10,7 +10,7 @@ import { useTee } from "@/lib/tee";
 import { readSettings } from "@/lib/settings";
 import { play } from "@/lib/sound";
 import { useTable } from "@/lib/useTable";
-import { useTableArena } from "@/lib/arena";
+import { useCompanions, useTableArena } from "@/lib/arena";
 import { useWallet } from "@/lib/wallet";
 import { Sol } from "./Sol";
 import { BoardTable } from "./BoardTable";
@@ -20,6 +20,7 @@ export function TableView({ tableId }: { tableId: string }) {
   const t = useTable(tableId);
   const { wallet, balance } = useWallet();
   const arena = useTableArena(tableId); // CF-105: agents and bots at an arena table
+  const companions = useCompanions();
   const tee = useTee();
   const meta = metaFor(tableId);
   const [pickSeat, setPickSeat] = useState<number | null>(null);
@@ -93,6 +94,8 @@ export function TableView({ tableId }: { tableId: string }) {
         wallet={!!wallet}
         balance={balance}
         arena={arena}
+        bots={new Map((companions?.bots ?? []).filter((b) => b.table === tableId).map((b) => [b.wallet, b.name]))}
+        botComing={!!companions?.tables.includes(tableId)}
       />
   );
 }
@@ -102,13 +105,15 @@ export type T = ReturnType<typeof useTable>;
 /** Matches the keeper's HAND_GAP_SECS (devnet.env / services/keeper, default 8). */
 const NEXT_HAND_SECS = Number(process.env.NEXT_PUBLIC_HAND_GAP_SECS ?? 9);
 
-export function phaseText(t: T): string {
+/** `botComing`: a house bot joins a lone player at this table. */
+export function phaseText(t: T, botComing = false): string {
   const rt = t.rt;
   if (!rt) return "Table not opened yet";
   if (!t.snap?.live) return "Table closed";
   const players = t.seats.filter((s) => s.wallet && s.status !== "sitting").length;
   switch (rt.phase) {
     case PHASE.IDLE: {
+      if (players === 1 && botComing && t.mySeat !== null) return "A bot is joining so you can play now…";
       if (players < 2) return "Waiting for players · 2 needed";
       // Players out of chips keep their seats and watch; a hand needs 2 who can pay the boot.
       const able = t.seats.filter((s) => s.wallet && s.status !== "sitting" && s.status !== "broke").length;

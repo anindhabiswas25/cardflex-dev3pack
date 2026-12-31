@@ -73,6 +73,9 @@ type Props = {
   balance: bigint | null;
   /** CF-105: the live arena world at this table (agents' and bots' seats), if any. */
   arena?: TableArena | null;
+  /** House bots keeping a lone player company here (wallet -> name), and whether this table has them. */
+  bots?: Map<string, string>;
+  botComing?: boolean;
 };
 
 export function BoardTable(p: Props) {
@@ -225,7 +228,7 @@ export function BoardTable(p: Props) {
               </small>
             </>
           ) : (
-            <span className="tb-phase">{phaseText(t)}</span>
+            <span className="tb-phase">{phaseText(t, p.botComing)}</span>
           )}
         </div>
 
@@ -248,7 +251,7 @@ export function BoardTable(p: Props) {
               spot={SPOTS[spotOf(s.seat)]}
               avatar={s.wallet ? avatars.get(s.wallet) : undefined}
               turn={t.toAct === s.seat}
-              who={s.wallet ? p.arena?.seats.get(s.seat) : undefined}
+              who={s.wallet ? (p.bots?.has(s.wallet) ? { name: p.bots.get(s.wallet)!, kind: "bot" } : p.arena?.seats.get(s.seat)) : undefined}
               progress={progress}
               back={back}
               cardsOut={cardsOut}
@@ -576,7 +579,7 @@ function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onP
       <span className="tb-name">
         {s.you ? "You" : who && who.kind !== "human" ? who.name : short(s.wallet)}
         {who?.kind === "agent" && <em className="tb-ai" data-testid={`ai-${s.seat}`}>AI</em>}
-        {who?.kind === "bot" && <em className="tb-ai is-bot">BOT</em>}
+        {who?.kind === "bot" && <em className="tb-ai is-bot" data-testid={`bot-${s.seat}`}>BOT</em>}
         {s.leaving ? " · leaving" : ""}
         {turn && who?.kind === "agent" && <small className="tb-thinking"> thinking…</small>}
       </span>

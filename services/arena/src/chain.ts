@@ -21,6 +21,8 @@ export type HandLogView = { handNo: bigint; actions: Uint8Array; revealed: boole
 export interface Chain {
   readTable(config: PublicKey): Promise<{ cfg: TableConfig; live: boolean; committed: TableRuntime | null } | null>;
   readLedger(config: PublicKey, seat: number): Promise<SeatLedger | null>;
+  /** Several tables with every seat's ledger, in ONE base-layer request (never the PER). */
+  readSeats(configs: PublicKey[]): Promise<({ cfg: TableConfig; live: boolean; ledgers: (SeatLedger | null)[] } | null)[]>;
   balance(pk: PublicKey): Promise<bigint>;
   fund(to: PublicKey, lamports: bigint): Promise<void>;
   buyIn(wallet: Keypair, config: PublicKey, seat: number, amount: bigint, session: PublicKey): Promise<void>;
@@ -78,6 +80,19 @@ export class SolanaChain implements Chain {
   async readLedger(config: PublicKey, seat: number) {
     const [a, c] = await this.base.getMultipleAccountsInfo([tableAddresses(config).ledger(seat), config]);
     return a ? openLedger(decodeLedger(a.data), c ? decodeTableConfig(c.data).status : undefined) : null;
+  }
+  async readSeats(configs: PublicKey[]) {
+    const N = 6, per = 2 + N;
+    const infos = await this.base.getMultipleAccountsInfo(configs.flatMap((c) => {
+      const t = tableAddresses(c);
+      return [c, t.runtime, ...Array.from({ length: N }, (_, s) => t.ledger(s))];
+    }));
+    return configs.map((_, i) => {
+      const [c, r, ...ls] = infos.slice(i * per, (i + 1) * per);
+      if (!c) return null;
+      const cfg = decodeTableConfig(c.data);
+      return { cfg, live: !!r?.owner.equals(DELEGATION_PROGRAM_ID), ledgers: ls.map((a) => (a ? openLedger(decodeLedger(a.data), cfg.status) : null)) };
+    });
   }
   async balance(pk: PublicKey) { return BigInt(await this.base.getBalance(pk)); }
   async fund(to: PublicKey, lamports: bigint) {

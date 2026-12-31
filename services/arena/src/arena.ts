@@ -16,6 +16,8 @@ import { Store, newApiKey, newId, newWatchKey, type Mode, type RunRow, type Worl
 import type { Chain, HandLogView } from "./chain.ts";
 import { MOVES, addHand, boots, buildFeed, parseStats, buildState, cardName, handRankName, planMove, turnSeqOf, type AgentState, type Feed, type LastHand, type Move, type SeatInfo, type Size } from "./view.ts";
 
+export type Companions = { tables: string[]; bots: { table: string; seat: number; wallet: string; name: string }[] };
+
 export interface Bots {
   /** Seats house bots (their own keys, their own process) on these seats; returns their names. */
   seat(table: string, seats: number[], worldId: string): Promise<{ seat: number; name: string; wallet?: string }[]>;

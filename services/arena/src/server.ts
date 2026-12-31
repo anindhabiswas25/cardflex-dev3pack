@@ -3,7 +3,7 @@
 // so the agent reads why and recovers. Auth: `Authorization: Bearer <apiKey>`
 // from the start call. Only public, non-secret fields leave this server.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { Arena, ArenaError } from "./arena.ts";
+import { Arena, ArenaError, type Companions } from "./arena.ts";
 import { isMode } from "./view.ts";
 
 const MAX_BODY = 4_096;
@@ -57,7 +57,7 @@ function hourly(n: number) {
 // gateway listens on 127.0.0.1 only, so the header always comes via nginx.
 const clientIp = (req: IncomingMessage) => String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress || "?";
 
-export function arenaHandler(arena: Arena) {
+export function arenaHandler(arena: Arena, companions: () => Companions = () => ({ tables: [], bots: [] })) {
   const allow = limiter();
   const allowRegister = hourly(5);
   const auth = (req: IncomingMessage) => {
@@ -116,6 +116,8 @@ export function arenaHandler(arena: Arena) {
     }
     // Public (no auth): the arena hub and each world's live feed (CF-097).
     if (m === "GET" && p === "/v1/public/worlds") return { status: 200, body: arena.worlds() };
+    // Public (no auth): house bots keeping lone players company at the player tables, so pages can mark them BOT.
+    if (m === "GET" && p === "/v1/public/companions") return { status: 200, body: companions() };
     const wf = /^\/v1\/public\/worlds\/([\w-]{1,40})$/.exec(p);
     if (m === "GET" && wf) {
       // CF-113: ?run=<runId>&k=<watchKey> adds that run's own seen cards; the key is required (run ids are public).
@@ -134,8 +136,8 @@ export function arenaHandler(arena: Arena) {
   };
 }
 
-export function startServer(arena: Arena, port: number, host = "127.0.0.1"): Promise<Server> {
-  const handle = arenaHandler(arena);
+export function startServer(arena: Arena, port: number, host = "127.0.0.1", companions?: () => Companions): Promise<Server> {
+  const handle = arenaHandler(arena, companions);
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     let status = 500, body: Json = { error: "internal error" };
     try {

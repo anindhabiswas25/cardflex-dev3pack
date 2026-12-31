@@ -99,6 +99,7 @@ const env = {
   CARDFLEX_ARENA_FAUCET_KEY: faucet.path, CARDFLEX_ARENA_POOL: join(dir, "arena-pool.db"), CARDFLEX_ARENA_DB: join(dir, "arena.db"),
   CARDFLEX_ARENA_PUBLIC_DB: join(dir, "arena-public.db"), ARENA_START_KEY: startKey, ARENA_VERIFIED_CALLSIGNS: "",
   CARDFLEX_BOTS_FAUCET_KEY: botsFaucet.path, CARDFLEX_BOTS_DB: join(dir, "bots.db"), BOTS_PORT: "4342", BOTS_URL: "http://127.0.0.1:4342",
+  COMPANION_TABLES: [lobbyTable, emeraldTable, rubyTable].join(","), // a lone player gets a house bot until a second one arrives
   CARDFLEX_DB: join(dir, "cardflex.db"), RECYCLE_EMPTY_AT: "12", HAND_GAP_SECS: "9",
   HEALTH_PORT: "9541", PORT: "4141", ARENA_PORT: "4341", WEB_PORT: "3141",
   VERIFY_BASE: "http://localhost:3141/verify",

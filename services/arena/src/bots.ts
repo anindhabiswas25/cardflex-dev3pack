@@ -10,7 +10,7 @@
 // the bot's own hand strength only.
 import { DatabaseSync } from "node:sqlite";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
-import { PHASE, perPausedMs, type TableRuntime } from "@card-flex/client-sdk";
+import { PHASE, TABLE_STATUS, perPausedMs, type SeatLedger, type TableConfig, type TableRuntime } from "@card-flex/client-sdk";
 import type { Chain } from "./chain.ts";
 import { beatsPercent, legalMoves, planMove, type Move, type Size } from "./view.ts";
 import { errorWords } from "./arena.ts";
@@ -24,6 +24,8 @@ export const STYLES: Style[] = [
   { name: "Mira", maxBlind: 2, call: 55, raise: 80, show: 55, sideShow: 60, accept: 60, bluff: 0.08 },
   { name: "Ox", maxBlind: 3, call: 30, raise: 92, show: 40, sideShow: 70, accept: 45, bluff: 0.05 },
 ];
+/** Styles that keep a two-player game going (Rook folds too much, Ghost bluffs too much). */
+const COMPANION_STYLES = ["Mira", "Blaze", "Ox"];
 
 type BotView = { rt: TableRuntime; seat: number; cards: number[] | null; blindBets: number; rnd: number };
 /** One bot decision (pure): a move and size, or null to wait. */
@@ -56,6 +58,27 @@ export function botDecide(style: Style, v: BotView): { move: Move; size?: Size }
   return can("pack") ? { move: "pack" } : null;
 }
 
+const bit = (m: number, s: number) => ((m >> s) & 1) === 1;
+
+/** `world_id` of a companion bot at a player table (arena bots carry their world's id). */
+export const COMPANION = "companion";
+
+/**
+ * Companion bot rule (pure): a player alone at a table gets one bot, so nobody
+ * waits; it goes once two people can play each other, or nobody is left.
+ * `botSessions` = session keys of our live bots here. Seats that left, and
+ * players out of chips, don't count as someone to play with.
+ */
+export function companionPlan(cfg: TableConfig, ledgers: (SeatLedger | null)[], botSessions: Set<string>): { want: boolean; freeSeat: number | null; brokeBot: boolean } {
+  const boot = cfg.min_buy_in / 40n;
+  const here = ledgers.filter((l): l is SeatLedger => !!l && !l.left);
+  const isBot = (l: SeatLedger) => botSessions.has(l.session_key.toBase58());
+  const people = here.filter((l) => !isBot(l));
+  const able = people.filter((l) => l.synced_stack >= boot).length;
+  const free = ledgers.findIndex((l, s) => !l && s < cfg.max_seats && !bit(cfg.seated, s));
+  return { want: people.length > 0 && able <= 1, freeSeat: free < 0 ? null : free, brokeBot: here.some((l) => isBot(l) && l.synced_stack < 5n * boot) };
+}
+
 type BotRow = { bot_id: string; table_config: string; seat: number; name: string; world_id: string; wallet: string; session: string; status: "seating" | "playing" | "leaving" | "paying" | "done"; deposit: string; created_at: number };
 
 export class BotStore {
@@ -81,24 +104,63 @@ export class BotStore {
   set(id: string, status: BotRow["status"]) { this.db.prepare(`UPDATE bots SET status = ? WHERE bot_id = ?`).run(status, id); }
 }
 
-const bit = (m: number, s: number) => ((m >> s) & 1) === 1;
-
 export class House {
   private readonly conns = new Map<string, Connection>();
   private readonly mem = new Map<string, { saltFor: bigint | null; cards: { handNo: bigint; cards: number[] } | null; blind: { handNo: bigint; n: number }; nextAt: number; leaveAt: number; cashAt: number; fundedAt: number; seed: number }>();
   private timer: NodeJS.Timeout | null = null;
   private ticking = false;
+  private companionBusy = false;
+  private companionTimer: NodeJS.Timeout | null = null;
+  private readonly companionAt = new Map<string, number>();
   readonly store: BotStore;
   readonly chain: Chain;
-  readonly cfg: { buyInBoots: bigint; feeMargin: bigint; tickMs: number; thinkMs: [number, number]; log?: (m: string) => void };
+  readonly cfg: { buyInBoots: bigint; feeMargin: bigint; tickMs: number; thinkMs: [number, number]; log?: (m: string) => void; companion?: { tables: string[]; everyMs: number; reserve: bigint } };
   constructor(store: BotStore, chain: Chain, cfg: House["cfg"]) { this.store = store; this.chain = chain; this.cfg = cfg; }
   private log(m: string) { (this.cfg.log ?? ((x: string) => console.log(`${new Date().toISOString()} ${x}`)))(m); }
 
-  start() { if (!this.timer) this.timer = setInterval(() => void this.tick(), this.cfg.tickMs); }
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  start() {
+    if (!this.timer) this.timer = setInterval(() => void this.tick(), this.cfg.tickMs);
+    if (!this.companionTimer && this.cfg.companion?.tables.length) this.companionTimer = setInterval(() => void this.companionTick(), this.cfg.companion.everyMs);
+  }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    if (this.companionTimer) clearInterval(this.companionTimer);
+    this.timer = this.companionTimer = null;
+  }
+
+  /** Player tables: one bot beside a lone player, gone when a second one arrives (companionPlan). */
+  async companionTick() {
+    const c = this.cfg.companion;
+    if (!c?.tables.length || this.companionBusy || perPausedMs() > 0) return;
+    this.companionBusy = true;
+    try {
+      const reads = await this.chain.readSeats(c.tables.map((t) => new PublicKey(t)));
+      for (const [i, table] of c.tables.entries()) {
+        const r = reads[i];
+        if (!r) continue;
+        const bots = this.store.live().filter((b) => b.table_config === table && b.world_id === COMPANION);
+        const plan = companionPlan(r.cfg, r.ledgers, new Set(bots.map((b) => b.session)));
+        for (const b of bots) this.memOf(b.bot_id).leaveAt = plan.want && !plan.brokeBot ? 0 : Date.now();
+        // One at a time; a pause between bots, so a failed buy-in can't loop.
+        if (!plan.want || bots.length || plan.freeSeat === null || !r.live || r.cfg.status !== TABLE_STATUS.ACTIVE) continue;
+        if (Date.now() - (this.companionAt.get(table) ?? 0) < 15_000) continue;
+        this.companionAt.set(table, Date.now());
+        // Never spend what the arena's bots need.
+        if (await this.chain.balance(this.chain.faucet) < r.cfg.min_buy_in + this.cfg.feeMargin + c.reserve) { this.log(`${table.slice(0, 8)}… no companion bot: the bots faucet is low`); continue; }
+        await this.seat(table, [plan.freeSeat], COMPANION, { deposit: r.cfg.min_buy_in, names: COMPANION_STYLES });
+      }
+    } catch (e) { this.log(`companion: ${errorWords(e)}`); }
+    finally { this.companionBusy = false; }
+  }
+
+  /** Public: the player tables with companion bots, and the bots there now (wallet addresses are on chain). */
+  companions() {
+    const bots = this.store.live().filter((b) => b.world_id === COMPANION);
+    return { tables: this.cfg.companion?.tables ?? [], bots: bots.map((b) => ({ table: b.table_config, seat: b.seat, wallet: b.wallet, name: b.name })) };
+  }
 
   /** Seats one bot per seat (distinct names per table). Returns who sits where. */
-  async seat(table: string, seats: number[], worldId: string): Promise<{ seat: number; name: string; wallet: string }[]> {
+  async seat(table: string, seats: number[], worldId: string, o: { deposit?: bigint; names?: string[] } = {}): Promise<{ seat: number; name: string; wallet: string }[]> {
     const config = new PublicKey(table);
     const t = await this.chain.readTable(config);
     if (!t?.committed) throw new Error("table not readable");
@@ -110,11 +172,12 @@ export class House {
         if (existing.world_id === worldId) out.push({ seat, name: existing.name, wallet: existing.wallet });
         continue;
       }
-      const style = STYLES.find((s) => !used.has(s.name));
+      const free = STYLES.filter((s) => !used.has(s.name) && (!o.names || o.names.includes(s.name)));
+      const style = o.names ? free[Math.floor(Math.random() * free.length)] : free[0];
       if (!style) break;
       used.add(style.name);
       const wallet = Keypair.generate(), session = Keypair.generate();
-      const row: BotRow = { bot_id: `bot_${wallet.publicKey.toBase58().slice(0, 10)}`, table_config: table, seat, name: style.name, world_id: worldId, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(), status: "seating", deposit: String(this.cfg.buyInBoots * t.committed.boot), created_at: Date.now() };
+      const row: BotRow = { bot_id: `bot_${wallet.publicKey.toBase58().slice(0, 10)}`, table_config: table, seat, name: style.name, world_id: worldId, wallet: wallet.publicKey.toBase58(), session: session.publicKey.toBase58(), status: "seating", deposit: String(o.deposit ?? this.cfg.buyInBoots * t.committed.boot), created_at: Date.now() };
       this.store.add(row, wallet.secretKey, session.secretKey);
       out.push({ seat, name: style.name, wallet: wallet.publicKey.toBase58() });
       this.log(`${style.name} → ${table.slice(0, 8)}… seat ${seat}`);
@@ -187,7 +250,8 @@ export class House {
         return;
       }
       if (!mine) { this.store.set(b.bot_id, "paying"); return; }
-      if (m.leaveAt && b.status === "playing") {
+      // A companion finishes its hand first (it leaves before the next deal), so nobody waits for its turns.
+      if (m.leaveAt && b.status === "playing" && (b.world_id !== COMPANION || rt.phase === PHASE.IDLE)) {
         await this.chain.leave(await this.conn(b), keys.session, config, b.seat);
         this.store.set(b.bot_id, "leaving");
         return;

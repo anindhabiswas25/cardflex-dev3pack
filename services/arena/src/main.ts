@@ -14,9 +14,9 @@ import { ArenaPool } from "@card-flex/client-sdk/arena-pool";
 import { attachPublicRecords } from "./public-records.ts";
 import { Store } from "./store.ts";
 import { SolanaChain } from "./chain.ts";
-import { Arena } from "./arena.ts";
+import { Arena, type Companions } from "./arena.ts";
 import { startServer } from "./server.ts";
-import { botsClient } from "./bots-client.ts";
+import { botsClient, fetchCompanions } from "./bots-client.ts";
 
 const env = process.env;
 const fail = (m: string): never => { console.error(m); process.exit(2); };
@@ -44,5 +44,11 @@ const arena = new Arena(store, chain, {
 });
 arena.start();
 const port = Number(env.ARENA_PORT ?? 4331);
-await startServer(arena, port, env.ARENA_HOST ?? "127.0.0.1");
+// Companion bots at the player tables: named on the site, and recorded as bots in the hand history.
+let companions: Companions = { tables: [], bots: [] };
+if (env.BOTS_URL) setInterval(async () => {
+  companions = await fetchCompanions(env.BOTS_URL!) ?? { tables: [], bots: [] };
+  for (const b of companions.bots) store.addBotWallet(b.wallet, b.name);
+}, 2_000);
+await startServer(arena, port, env.ARENA_HOST ?? "127.0.0.1", () => companions);
 console.log(`arena gateway on :${port} · ${pool ? pool.list().length : tables.length} table(s) · faucet ${faucet.publicKey.toBase58()}`);

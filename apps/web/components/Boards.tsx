@@ -10,6 +10,7 @@ import { Avatar, avatarIndexes } from "./Avatar";
 import { ExitTracker } from "./ExitTracker";
 import { useLobby } from "./Lobby";
 import { Sol } from "./Sol";
+import { useCompanions } from "@/lib/arena";
 import { hashIndex, short, sol } from "@/lib/format";
 import { LOBBY, type Board } from "@/lib/lobby";
 import { useWallet } from "@/lib/wallet";
@@ -24,6 +25,8 @@ const BOARDS: { id: Board; level: string; tag: string; accent: string; glow: str
 export function Boards() {
   const { tables, failed } = useLobby();
   const { wallet } = useWallet();
+  const companions = useCompanions(8_000);
+  const botNames = new Map((companions?.bots ?? []).map((b) => [b.wallet, b.name]));
   const you = wallet?.publicKey.toBase58() ?? null;
   const [i, setI] = useState(0);
   const lock = useRef(0);
@@ -134,8 +137,9 @@ export function Boards() {
                 <div className="bd-seats" aria-label="Seats">
                   {(t?.seated ?? Array.from({ length: 6 }, () => null)).map((w, s) =>
                     w ? (
-                      <span key={s} className={`bd-seat ${w === you ? "is-you" : ""}`} title={w === you ? "You" : short(w)}>
+                      <span key={s} className={`bd-seat ${w === you ? "is-you" : ""}`} title={w === you ? "You" : botNames.has(w) ? `${botNames.get(w)} (bot, leaves when another player joins)` : short(w)}>
                         <Avatar name={w === you ? "You" : short(w)} index={avatars.get(w) ?? hashIndex(w)} size={40} />
+                        {botNames.has(w) && <i className="bd-bot">BOT</i>}
                       </span>
                     ) : (
                       <span key={s} className="bd-seat is-empty" title="Open seat">
@@ -306,8 +310,9 @@ const CSS = `
 .bd-stats small{font-size:10.5px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:rgba(233,221,255,.55)}
 .bd-stats b{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:600;white-space:nowrap}
 .bd-seats{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:18px}
-.bd-seat{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;padding:2px;background:linear-gradient(160deg,rgba(var(--glow),.9),rgba(var(--glow),.25));box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.bd-seat{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;padding:2px;background:linear-gradient(160deg,rgba(var(--glow),.9),rgba(var(--glow),.25));box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .bd-seat.is-you{background:linear-gradient(160deg,#ffe86a,#f5c400)}
+.bd-bot{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:#2a1450;color:#e9ddff;font-size:9px;font-weight:800;font-style:normal;line-height:1.3}
 .bd-seat.is-empty{background:rgba(255,255,255,.05);border:1.5px dashed rgba(255,255,255,.25);color:rgba(255,255,255,.45);font-size:18px;box-shadow:none}
 .bd-seats em{margin-left:8px;font-style:normal;font-size:13px;color:rgba(233,221,255,.7)}
 .bd-cta{display:flex;flex-wrap:wrap;align-items:center;gap:20px;margin-top:28px}

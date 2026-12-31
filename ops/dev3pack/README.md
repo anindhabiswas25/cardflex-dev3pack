@@ -12,7 +12,7 @@ its program and lobby tables are never touched.
 | cfarena-api | cfarena | 4140 (`/api/`) | stack.env, public records |
 | cfarena-keeper | cfarena | 9540 (health) | stack.env, keeper + operator keys |
 | cfarena-arena | cfarena-gw | 4340 (`/arena/v1/`, `/arena/health`) | arena.env, arena faucet |
-| cfarena-bots | cfarena-bots | 4342 (internal) | bots.env, bots faucet |
+| cfarena-bots | cfarena-bots | 4342 (internal) | bots.env (`COMPANION_TABLES` = player tables where a lone player gets a bot), bots faucet |
 
 - Code: `/opt/cfarena/{bin,wasm,web}` (root-owned, ~58 MB: minified esbuild
   bundles + Next standalone). Node: `/opt/node/bin/node`.

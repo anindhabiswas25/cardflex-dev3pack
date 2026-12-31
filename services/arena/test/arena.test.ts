@@ -6,6 +6,7 @@ import { PHASE, decodeAccount, discriminatorOf, rules, sizeOf, type SeatLedger, 
 import { Arena } from "../src/arena.ts";
 import { Store } from "../src/store.ts";
 import { arenaHandler, startServer } from "../src/server.ts";
+import { BotStore, COMPANION, House } from "../src/bots.ts";
 import { Readable } from "node:stream";
 import type { IncomingMessage } from "node:http";
 import type { Chain, HandLogView } from "../src/chain.ts";
@@ -33,11 +34,16 @@ class FakeChain implements Chain {
     return { cfg: { max_seats: 6, seated } as unknown as TableConfig, live: true, committed: this.rt as TableRuntime };
   }
   async readLedger(_c: PublicKey, seat: number) { return (this.ledgers.get(seat) ?? null) as SeatLedger | null; }
+  async readSeats(configs: PublicKey[]) {
+    const ledgers = [0, 1, 2, 3, 4, 5].map((s) => (this.ledgers.get(s) ?? null) as SeatLedger | null);
+    const seated = [...this.ledgers.keys()].reduce((m, s) => m | (1 << s), 0);
+    return configs.map(() => ({ cfg: { max_seats: 6, seated, status: 1, min_buy_in: 40n * BOOT } as unknown as TableConfig, live: true, ledgers }));
+  }
   async balance(pk: PublicKey) { return this.balances.get(pk.toBase58()) ?? 0n; }
   async fund(to: PublicKey, lamports: bigint) { this.balances.set(to.toBase58(), (this.balances.get(to.toBase58()) ?? 0n) + lamports); this.calls.push("fund"); }
   async buyIn(_w: Keypair, _c: PublicKey, seat: number, amount: bigint, session: PublicKey) {
     this.calls.push(`buy_in ${seat}`);
-    this.ledgers.set(seat, { session_key: session, left: false, buy_in: amount });
+    this.ledgers.set(seat, { session_key: session, left: false, buy_in: amount, synced_stack: amount });
     this.rt.occupied |= 1 << seat; this.rt.session_keys[seat] = session; this.rt.stacks[seat] = amount; this.rt.seat_epoch[seat] = 1;
   }
   async login() { return {} as Connection; }
@@ -498,4 +504,72 @@ test("a claimed seat of a refunded table counts as paid; an unclaimed one doesn'
   assert.equal(openLedger(l(0n), 2), null);
   assert.ok(openLedger(l(5n), 2), "refund not claimed yet");
   assert.ok(openLedger(l(0n), 1), "a live table: broke, but still seated");
+});
+
+/** A house whose only job is companion bots at the fake table; `person` buys a real player in. */
+function companionSetup() {
+  const chain = new FakeChain();
+  chain.balances.set(chain.faucet.toBase58(), 10_000_000_000n);
+  const table = chain.config.toBase58();
+  const house = new House(new BotStore(), chain, { buyInBoots: 100n, feeMargin: 10_000_000n, tickMs: 1_000_000, thinkMs: [0, 0], log: () => {}, companion: { tables: [table], everyMs: 1_000_000, reserve: 200_000_000n } });
+  const person = async (seat: number) => chain.buyIn(Keypair.generate(), chain.config, seat, 40n * BOOT, Keypair.generate().publicKey);
+  const step = async () => { await house.companionTick(); await house.tick(); await house.tick(); };
+  return { chain, house, table, person, step };
+}
+
+test("companion: an empty table has no bot; a lone player gets exactly one, at the minimum buy-in", async () => {
+  const { chain, house, person, step } = companionSetup();
+  await step();
+  assert.equal(house.store.live().length, 0);
+  await person(0);
+  await step(); await step();
+  const bots = house.companions().bots;
+  assert.deepEqual(bots.map((b) => b.seat), [1]);
+  assert.equal(house.store.live()[0].status, "playing");
+  assert.equal(chain.ledgers.get(1).buy_in, 40n * BOOT);
+  assert.equal(chain.calls.filter((c) => c === "buy_in 1").length, 1);
+});
+
+test("companion: a second player arrives mid-hand: the bot finishes the hand, then leaves and is paid", async () => {
+  const { chain, house, person, step } = companionSetup();
+  await person(0); await step();
+  chain.deal();
+  await person(3); // buys in during the hand
+  chain.rt.occupied &= ~(1 << 3); // the keeper seats them between hands
+  await step(); await step();
+  assert.ok(!chain.calls.includes("leave 1"), "not during the hand");
+  chain.rt.game.turn = 1;
+  await step();
+  assert.ok(chain.calls.some((c) => c.startsWith("act ")), "still plays its turns, so nobody waits for its timer");
+  chain.rt.phase = PHASE.IDLE; chain.rt.occupied |= 1 << 3;
+  await step(); await step(); await step();
+  assert.ok(chain.calls.includes("leave 1"));
+  assert.ok(chain.calls.includes("cash_out 1"));
+  assert.equal(house.store.live().length, 0);
+  assert.equal(chain.calls.filter((c) => c.startsWith("buy_in")).length, 3, "no new bot while two people play");
+});
+
+test("companion: leaves with the last player; a player out of chips isn't company", async () => {
+  const { chain, house, person, step } = companionSetup();
+  await person(0); await step();
+  await person(3); chain.ledgers.get(3).synced_stack = 0n;
+  await step();
+  assert.equal(house.companions().bots.length, 1, "stays: only one person can play");
+  chain.ledgers.delete(3); chain.ledgers.get(0).left = true;
+  await step(); await step();
+  assert.ok(chain.calls.includes("leave 1"));
+  assert.equal(house.store.live().length, 0);
+});
+
+test("companion: never spends the arena bots' reserve, and never touches an arena world's bots", async () => {
+  const a = companionSetup();
+  a.chain.balances.set(a.chain.faucet.toBase58(), 210_000_000n);
+  await a.person(0); await a.step();
+  assert.equal(a.house.store.live().length, 0);
+  const b = companionSetup();
+  await b.house.seat(b.table, [2], "w_1");
+  await b.step(); await b.step();
+  assert.equal(b.house.store.at(b.table, 2)?.world_id, "w_1");
+  assert.ok(!b.chain.calls.includes("leave 2"));
+  assert.notEqual(COMPANION, "w_1");
 });

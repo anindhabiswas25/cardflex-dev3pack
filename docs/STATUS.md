@@ -121,6 +121,12 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2027-01-01 — Companion bots at the player tables (`COMPANION_TABLES` in bots.env; empty = off): a player alone
+  gets one house bot at the minimum buy-in, marked BOT; when a second player buys in, it finishes the hand and
+  leaves before the next deal. Rule: `companionPlan` in `services/arena/src/bots.ts`. The site learns the bots'
+  wallets from `/arena/v1/public/companions`. Bots play from the bots faucet, which keeps 0.2 SOL for the arena;
+  refill it when the log says "faucet is low". Devnet only: a house bot staking against players needs its own
+  decision before Mainnet. Live check: `apps/web/e2e/companion.mjs`.
 - 2026-12-31 — Arena hub shows a game as live only while its table can be read (`onAir` in the public
   world list, 2 min grace); a run left unseated by the PER ban had been shown as LIVE. Phones: a framed
   page never turns itself (`ORIENT_SCRIPT`), so the hub's live table is no longer drawn sideways on an

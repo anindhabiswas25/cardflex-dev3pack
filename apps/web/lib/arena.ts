@@ -106,6 +106,23 @@ export function useTableArena(table: string | null): TableArena | null {
   return { world: world.id, mode: world.mode, seats: new Map(feed.players.map((p) => [p.seat, { name: p.name, kind: p.kind }])) };
 }
 
+export type Companions = { tables: string[]; bots: { table: string; seat: number; wallet: string; name: string }[] };
+/**
+ * House bots that keep a lone player company at the player tables (they go when
+ * a second player arrives). Pages mark them BOT. Null = unknown.
+ */
+export function useCompanions(ms = 4_000): Companions | null {
+  const [c, setC] = useState<Companions | null>(null);
+  useEffect(() => {
+    let off = false;
+    const tick = async () => { const r = await get<Companions>("/v1/public/companions"); if (!off && r) setC(r); };
+    tick();
+    const id = setInterval(tick, ms);
+    return () => { off = true; clearInterval(id); };
+  }, [ms]);
+  return c;
+}
+
 /** The Card Flex game on Byte (app.bytearena.fun/games/<id>). */
 export const BYTE_GAMES = {
   arena: process.env.NEXT_PUBLIC_BYTE_ARENA_GAME ?? "gp_lvkd1wgd98yu",
