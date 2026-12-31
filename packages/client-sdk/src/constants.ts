@@ -17,6 +17,21 @@ function programIdFromEnv(): string | undefined {
 export const PROGRAM_ID = new PublicKey(programIdFromEnv() ?? LIVE_PROGRAM_ID);
 /** The only validator a table may be delegated to (MagicBlock's TEE). */
 export const TEE_VALIDATOR = new PublicKey("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
+/** MagicBlock's public Devnet validator (devnet-as): no login, no TEE, NO privacy. */
+export const PUBLIC_ER_VALIDATOR = new PublicKey("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57");
+/**
+ * Devnet demo mode: tables on MagicBlock's PUBLIC server, where anyone can
+ * read every card. Set CARDFLEX_PUBLIC_ER=1 (Node) and
+ * NEXT_PUBLIC_CARDFLEX_PUBLIC_ER=1 (web build); works only with a program
+ * built with feature `public-er`. Never claim private cards in this mode.
+ */
+function publicErFromEnv(): boolean {
+  let v: string | undefined;
+  try { v = process.env.NEXT_PUBLIC_CARDFLEX_PUBLIC_ER; } catch { /* no process in this runtime */ }
+  try { v = process.env.CARDFLEX_PUBLIC_ER || v; } catch { /* idem */ }
+  return v === "1";
+}
+export const PUBLIC_ER = publicErFromEnv();
 /**
  * The validator that holds tables: MagicBlock's TEE validator, or (Node only)
  * CARDFLEX_VALIDATOR for the LOCAL stack (scripts/local-stack.sh, same
@@ -25,7 +40,7 @@ export const TEE_VALIDATOR = new PublicKey("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQ
  */
 export function tableValidator(): PublicKey {
   const v = typeof process !== "undefined" ? process.env?.CARDFLEX_VALIDATOR : undefined;
-  return v ? new PublicKey(v) : TEE_VALIDATOR;
+  return v ? new PublicKey(v) : PUBLIC_ER ? PUBLIC_ER_VALIDATOR : TEE_VALIDATOR;
 }
 export const DELEGATION_PROGRAM_ID = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
 export const PERMISSION_PROGRAM_ID = new PublicKey("ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1");
@@ -37,7 +52,7 @@ export const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111
 export const ENDPOINTS = {
   devnet: {
     base: "https://rpc.magicblock.app/devnet",
-    per: "https://devnet-tee.magicblock.app",
+    per: PUBLIC_ER ? "https://devnet-as.magicblock.app" : "https://devnet-tee.magicblock.app",
   },
 } as const;
 

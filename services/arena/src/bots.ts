@@ -10,7 +10,7 @@
 // the bot's own hand strength only.
 import { DatabaseSync } from "node:sqlite";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
-import { PHASE, type TableRuntime } from "@card-flex/client-sdk";
+import { PHASE, perPausedMs, type TableRuntime } from "@card-flex/client-sdk";
 import type { Chain } from "./chain.ts";
 import { beatsPercent, legalMoves, planMove, type Move, type Size } from "./view.ts";
 import { errorWords } from "./arena.ts";
@@ -130,7 +130,8 @@ export class House {
   }
 
   async tick() {
-    if (this.ticking) return;
+    // Nothing a bot does helps while the PER refuses this IP (payouts wait too, at most 15 min).
+    if (this.ticking || perPausedMs() > 0) return;
     this.ticking = true;
     try {
       const byTable = new Map<string, BotRow[]>();

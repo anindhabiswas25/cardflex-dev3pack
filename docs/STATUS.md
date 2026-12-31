@@ -121,6 +121,29 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2026-12-31 — Arena hub shows a game as live only while its table can be read (`onAir` in the public
+  world list, 2 min grace); a run left unseated by the PER ban had been shown as LIVE. Phones: a framed
+  page never turns itself (`ORIENT_SCRIPT`), so the hub's live table is no longer drawn sideways on an
+  upright phone; hub buttons fit an iPhone SE. Checked at 10 phone sizes both ways up (headless Chrome),
+  iPhone 13/16/16 Pro/16 Pro Max also in WebKit 27.2; not on a real iPhone 16, where a problem is reported.
+- 2026-12-31 — dev3pack is live at https://cardflex.live (GoDaddy DNS A record -> `200.141.10.27`,
+  `www` and http redirect to it, Let's Encrypt with auto-renewal; `ops/dev3pack/nginx-cardflex.live.conf`).
+  The old sslip.io address still works (the Byte document calls it); only its `/arena/developers`
+  redirects. The published APK still wraps an older, dead address.
+- 2026-12-31 — Public Devnet demo (product decision while the PER bans the VPS): `cardflex.live` runs on
+  MagicBlock's PUBLIC server (`devnet-as`): no login, no TEE, every card readable. One switch,
+  off by default: program feature `public-er` (`scripts/deploy-devnet.sh --dev-public`, development ID only, still
+  accepts the TEE), `CARDFLEX_PUBLIC_ER=1` for services and `NEXT_PUBLIC_CARDFLEX_PUBLIC_ER=1` for the web build
+  (site wording follows it, `apps/web/lib/mode.ts`). A table is bound to one server for life, so each mode has its
+  own tables. Private cards are required again for Mainnet; the gates G1-G3 are not passed by this mode.
+- 2026-12-31 — PER ban fixed in code: since 12-29 10:00 UTC MagicBlock answered its IP
+  with 429 "client temporarily banned", and our own retries (keeper restart loop every 5 s, bots
+  logging in every tick, API) kept asking. The SDK's `perFetch` now pauses all PER requests of a process
+  after a ban answer (1 min doubling to 15); the keeper waits instead of exiting. The arena hub and
+  watch page say "Starting" / "Reconnecting" instead of LIVE when the table can't be read. There were
+  two bans (syslog): 2026-12-24 06:38 to 12-25 07:47 UTC, which ended by itself, and 2026-12-29 10:00 UTC on. Idle load cut: keeper ~4 -> ~0.8 requests/s
+  with all tables empty, API ~2.7 -> ~0.3.
+  The IP is shared with other apps that also call the PER.
 - 2026-12-23 — dev3pack moved to a new Hostinger VPS (`200.141.10.27`, reinstalled with
   Ubuntu 24.04 + Docker; the old VPS stopped answering): https://dev3pack.200-141-10-27.sslip.io.
   First-time setup is now a script (`ops/dev3pack/setup.sh`); same `cfarena-*` services, new

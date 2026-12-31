@@ -67,7 +67,7 @@ export class ArenaError extends Error {
 
 type TableState = {
   rt: TableRuntime | null; live: boolean; version: number; log: HandLogView | null;
-  lastHand: LastHand | null; revealed: Set<string>; readAt: number; waiters: Set<() => void>;
+  lastHand: LastHand | null; revealed: Set<string>; readAt: number; /** last read of the LIVE table (ms) */ liveAt?: number; waiters: Set<() => void>;
 };
 type LastMove = { move: string; result: "applied" | "refused"; reason?: string; at: number };
 type RunCache = { lastMove?: LastMove; conn?: Connection; keys?: { wallet: Keypair; session: Keypair }; cards: { handNo: bigint; cards: number[] } | null; saltFor: bigint | null; lastCall: number; called?: boolean; busy: boolean; leaveSentAt: number; cashOutAt: number; fundedAt: number; dealtIn: Set<string> };
@@ -89,6 +89,9 @@ export function errorWords(e: unknown): string {
   if (m && ERRORS.has(Number(m[1]))) return ERRORS.get(Number(m[1]))!;
   return "chain or service request failed";
 }
+
+/** A world whose table hasn't been readable for this long isn't shown as live. */
+const ON_AIR_MS = 120_000;
 
 export class Arena {
   private readonly tables = new Map<string, TableState>();
@@ -408,6 +411,9 @@ export class Arena {
         world: w.world_id, table: w.table_config, mode: w.mode, status: w.status, hand: w.hands_done, handsTotal: w.hands_total,
         agents: runs.map((r) => ({ name: r.callsign, runId: r.run_id, status: r.status, placed: r.placed, moves: r.moves ?? 0, verified: r.verified === 1 })), humans, seatsFree,
         createdAt: w.created_at, endReason: w.end_reason,
+        // Really going on: filling up, or its live table was read lately. False for a game
+        // nobody could be seated in (2026-12-31: one sat on the hub as LIVE during a PER ban).
+        onAir: w.status === "waiting" || (open && this.now() - (ts?.liveAt ?? -Infinity) < ON_AIR_MS),
         // A game worth listing: an agent started with the operator key that actually played.
         real: runs.some((r) => r.verified === 1 && (r.moves ?? 0) > 0),
         hands: w.start_hand === null ? null : { from: String(w.start_hand), to: w.last_hand ?? null },
@@ -522,7 +528,7 @@ export class Arena {
   private setTable(table: string, rt: TableRuntime, live: boolean) {
     const ts = this.tables.get(table) ?? { rt: null, live: false, version: 0, log: null, lastHand: null, revealed: new Set<string>(), readAt: 0, waiters: new Set() };
     const changed = !ts.rt || ts.rt.action_seq !== rt.action_seq || ts.rt.phase !== rt.phase || ts.rt.hand_no !== rt.hand_no || ts.rt.occupied !== rt.occupied || ts.live !== live;
-    ts.rt = rt; ts.live = live; ts.readAt = this.now();
+    ts.rt = rt; ts.live = live; ts.readAt = this.now(); if (live) ts.liveAt = this.now();
     this.tables.set(table, ts);
     if (changed) { ts.version++; for (const f of ts.waiters) f(); ts.waiters.clear(); }
   }

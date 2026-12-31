@@ -2550,7 +2550,8 @@ fn checked_fee_vault<'info>(
     };
     require!(
         v.key() == vault_of(&TEE_VALIDATOR)
-            || (cfg!(feature = "local-stack") && v.key() == vault_of(&LOCAL_STACK_VALIDATOR)),
+            || (cfg!(feature = "local-stack") && v.key() == vault_of(&LOCAL_STACK_VALIDATOR))
+            || (cfg!(feature = "public-er") && v.key() == vault_of(&PUBLIC_ER_VALIDATOR)),
         CardFlexError::BadFeeVault
     );
     Ok(Some(v.to_account_info()))

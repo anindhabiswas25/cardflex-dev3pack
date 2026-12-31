@@ -21,7 +21,8 @@ try {
   for (const p of [A, B]) await p.goto(`${URL0}/table/${TABLE}`);
   // TEE check runs in the browser.
   const tee = await A.waitFor(`(() => { const t = document.querySelector('[data-testid=tee-badge]')?.innerText; return t && !t.includes('checking') ? t : null })()`, 60000);
-  check("TEE attestation checked in the browser", tee.includes("verified") && !tee.includes("unverified"), tee);
+  if (process.env.CARDFLEX_PUBLIC_ER === "1") check("badge says this is the public Devnet server, not a TEE", tee.includes("Public Devnet") && !tee.includes("TEE"), tee);
+  else check("TEE attestation checked in the browser", tee.includes("verified") && !tee.includes("unverified"), tee);
   await A.shot(join(process.env.E2E_OUT ?? KEYS, "table-spectator.png"));
 
   // Each player: resume a seat left from an earlier run, cash out if the

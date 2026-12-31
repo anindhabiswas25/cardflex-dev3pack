@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, type Connection, type PublicKey } from "@solana/web3.js";
+import { discriminatorOf, sizeOf } from "@card-flex/client-sdk";
 import { runKeeper, withDeadline } from "../src/run.ts";
 import type { Keeper } from "../src/keeper.ts";
 
@@ -44,4 +45,22 @@ test("a read that never answers fails at its deadline instead of hanging the loo
 test("a read that answers in time passes its value (and errors) through", async () => {
   assert.equal(await withDeadline(Promise.resolve(7), 1_000), 7);
   await assert.rejects(withDeadline(Promise.reject(new Error("boom")), 1_000), /boom/);
+});
+
+test("reads slow down only while every table is empty and between hands", async () => {
+  const c = Keypair.generate().publicKey;
+  const reads = async (occupied: number) => {
+    let n = 0;
+    const data = new Uint8Array(8 + sizeOf({ defined: { name: "TableRuntime" } })); // phase 0 = IDLE
+    data.set(discriminatorOf("TableRuntime"), 0);
+    data[8 + 32 + 32 + 1] = occupied; // after config, authority, max_seats
+    const per = { getSlot: async () => { n++; return 1; }, getMultipleAccountsInfo: async (k: PublicKey[]) => k.map(() => ({ data, lamports: 1 })) } as unknown as Connection;
+    const keeper = { tick: async () => ({ kind: "wait", why: "test" }) } as unknown as Keeper;
+    const t0 = Date.now();
+    await runKeeper(keeper, { per, tables: async () => [c], tickMs: 50, idleTickMs: 400, stop: () => Date.now() - t0 > 1_000, log: () => {} });
+    return n;
+  };
+  const [idle, busy] = await Promise.all([reads(0), reads(1)]);
+  assert.ok(idle <= 4, `idle: ${idle} reads in 1 s`);
+  assert.ok(busy >= 10, `a seated player: ${busy} reads in 1 s`);
 });

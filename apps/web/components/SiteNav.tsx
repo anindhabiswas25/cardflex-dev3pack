@@ -3,6 +3,7 @@
 // Site navigation shared by the landing page and the top bar of every other
 // page: Connect wallet (with its dropdown) and the ☰ menu. Styles live in
 // app/globals.css ("site nav").
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -156,7 +157,7 @@ const MENU_LINKS = [
   { href: "/rules", label: "Rules", sub: "Hands, betting and Side Show", icon: "♣" },
   { href: "/verify", label: "Verify a hand", sub: "Replay any finished deal", icon: "✓" },
   { href: "/dashboard", label: "Dashboard", sub: "Your seats, hands and money", icon: "♦" },
-  { href: "/rules#fair", label: "How it’s fair", sub: "Private cards, open shuffle", icon: "♥" },
+  { href: "/rules#fair", label: "How it’s fair", sub: PUBLIC_DEMO ? "Open shuffle, checked hands" : "Private cards, open shuffle", icon: "♥" },
 ];
 
 const BELL = (

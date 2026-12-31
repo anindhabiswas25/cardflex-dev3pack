@@ -6,13 +6,13 @@
 # cardflex-* services). First-time server setup: ops/dev3pack/README.md.
 #
 # Usage: bash scripts/deploy-dev3pack.sh [--web-only|--services-only]
-# Env:   SSH_HOST (cardflex-vps), PUBLIC (https://dev3pack.200-141-10-27.sslip.io),
+# Env:   SSH_HOST (cardflex-vps), PUBLIC (https://cardflex.live),
 #        DEV_ENV (~/.config/cardflex/dev/dev.env: program ID + table addresses;
 #        TWA_PACKAGE + TWA_SHA256 for the Android app's assetlinks.json)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 host="${SSH_HOST:-cardflex-vps}"
-public="${PUBLIC:-https://dev3pack.200-141-10-27.sslip.io}"
+public="${PUBLIC:-https://cardflex.live}"
 set -a; # shellcheck disable=SC1090
 source "${DEV_ENV:-$HOME/.config/cardflex/dev/dev.env}"; set +a
 out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
@@ -38,7 +38,7 @@ if [[ "$mode" != "--services-only" ]]; then
   lobby=$(printf '[{"config":"%s","name":"Amethyst Hall","tier":"Entry","tone":"violet","board":"amethyst"},{"config":"%s","name":"Emerald Court","tier":"Premium","tone":"neon","board":"emerald","hot":true},{"config":"%s","name":"Ruby Throne","tier":"High roller","tone":"ember","board":"ruby"},{"config":"%s","name":"Byte Arena","tier":"AI agents","tone":"neon"}]' "$DEV_LOBBY_TABLE" "${DEV_EMERALD_TABLE:?run dev-setup}" "${DEV_RUBY_TABLE:?run dev-setup}" "$DEV_AGENT_TABLE")
   (cd apps/web && rm -rf .next/standalone && \
     NEXT_PUBLIC_CARDFLEX_PROGRAM_ID="$CARDFLEX_PROGRAM_ID" NEXT_PUBLIC_API_URL="$public/api" \
-    NEXT_PUBLIC_ARENA_URL="$public/arena" NEXT_PUBLIC_LOBBY="$lobby" pnpm -s exec next build >/dev/null)
+    NEXT_PUBLIC_ARENA_URL="$public/arena" NEXT_PUBLIC_CARDFLEX_PUBLIC_ER="${CARDFLEX_PUBLIC_ER:-0}" NEXT_PUBLIC_LOBBY="$lobby" pnpm -s exec next build >/dev/null)
   grep -rqs "$CARDFLEX_PROGRAM_ID" apps/web/.next/static || { echo "web build lacks the dev program ID"; exit 1; }
   cp -r apps/web/.next/standalone "$out/web"
   mkdir -p "$out/web/apps/web/.next"

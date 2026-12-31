@@ -15,6 +15,7 @@
 // the last slide's peek card are drawn as cards here, with the supplied
 // character cutouts (hero-*.webp) inside.
 
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GH_ICON, MenuButton, MenuPanel, REPO, WalletMenu, X_ICON, X_URL } from "./SiteNav";
@@ -40,7 +41,7 @@ const LOGO_TINT: (string | null)[] = [null, "#4b1d9e", "#1a2d78", "#5a1c08", nul
 const SLIDES: Slide[] = [
   {
     title: ["The", "Queen"],
-    body: "She deals in secrets. Broom in hand and her cat at her side, the Queen knows a hidden hand is the strongest one, and at Card Flex only you ever see yours.",
+    body: `She deals in secrets. Broom in hand and her cat at her side, the Queen knows a hidden hand is the strongest one${PUBLIC_DEMO ? ". Private cards come with mainnet." : ", and at Card Flex only you ever see yours."}`,
     bg: "#92cceb",
     // art.l/t/r = the card's left, top and right edge inside the image (px)
     art: { src: "/landing/cat-witch.webp", w: 1122, h: 1402, l: 219, t: 232, r: 990 },
@@ -412,8 +413,8 @@ export function CardFlexLanding() {
                 THE BOLD
               </h1>
               <p>
-                Meet the cast, then take a seat. Fast three-card hands on Solana where your cards stay private and every
-                shuffle can be checked.
+                Meet the cast, then take a seat. Fast three-card hands on Solana where{" "}
+                {PUBLIC_DEMO ? "every shuffle can be checked." : "your cards stay private and every shuffle can be checked."}
               </p>
               <button type="button" className="hc-explore" onClick={forward}>
                 <span className="hc-explore-dot">↓</span>
@@ -651,7 +652,7 @@ function FinalScene({ leaving, under }: { leaving: boolean; under: boolean }) {
         </h2>
         <p>
           The Queen, the Jack and the King are already seated. Pull up a chair, the dealer is waiting: fast hands,
-          private cards, and every deal can be checked.
+          {PUBLIC_DEMO ? " " : " private cards, "}and every deal can be checked.
         </p>
         <Link href="/tables" className="hc-explore hc-play">
           <span className="hc-explore-dot">▶</span>
@@ -777,7 +778,7 @@ function Footer({
           <div className="hc-footer-logo">
             <img src="/landing/logo.webp" alt="Card Flex" width={560} height={402} />
           </div>
-          <p>Three-card play on Solana with private cards and a shuffle anyone can check after every hand.</p>
+          <p>Three-card play on Solana with {PUBLIC_DEMO ? "" : "private cards and "}a shuffle anyone can check after every hand.</p>
           <div className="hc-social">
             {/* X account doesn't exist yet: placeholder link */}
             <a href={X_URL} target="_blank" rel="noreferrer" aria-label="X" tabIndex={tab}>
@@ -813,8 +814,11 @@ function Footer({
       </div>
       <div className="hc-footer-base">
         <p>
-          Devnet preview. Cards are dealt inside MagicBlock&apos;s private rollup on Intel TDX hardware; the hardware and
-          its operator are trusted. Every finished hand can be verified.
+          Devnet preview.{" "}
+          {PUBLIC_DEMO
+            ? "Cards run on MagicBlock's public server for now, so they are not private; private cards come with mainnet."
+            : "Cards are dealt inside MagicBlock's private rollup on Intel TDX hardware; the hardware and its operator are trusted."}{" "}
+          Every finished hand can be verified.
         </p>
         <button type="button" className="hc-top" onClick={onTop} tabIndex={tab}>
           ↑ Back to top

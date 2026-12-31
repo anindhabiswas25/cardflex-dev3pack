@@ -28,6 +28,10 @@ poc-test-deck = []
 local-stack = []
 # Same program under the development ID (scripts/deploy-devnet.sh --dev).
 dev-program-id = []
+# DEVNET DEMO ONLY: also accept MagicBlock's public Devnet validator, which has
+# NO privacy (anyone can read cards, salts and the dealer). Development program
+# only (scripts/deploy-devnet.sh --dev-public); never the live ID or Mainnet.
+public-er = []
 
 [dependencies]
 anchor-lang = { workspace = true }

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, type TransactionInstruction } from "@solana/web3.js";
 import {
   DELEGATION_PROGRAM_ID, act, buyIn, cashOut, decodeLedger, decodeRuntime, decodeSeatHand, decodeTableConfig, handLogActions, handRecordFromHandLog,
-  leaveSeat, loadVerifier, newSalt, perConnection, perLogin, rpcTimeout, sendAndConfirm, submitSalt, tableAddresses,
+  PUBLIC_ER, TABLE_STATUS, leaveSeat, loadVerifier, newSalt, perConnection, perLogin, rpcTimeout, sendAndConfirm, submitSalt, tableAddresses,
   verifyTee, verifierWasmUrl, type SeatLedger, type TableConfig, type TableRuntime, type Verifier, type VerifyReport,
 } from "@card-flex/client-sdk";
 
@@ -39,6 +39,13 @@ export interface Chain {
 
 const FEE = 5_000n;
 
+/**
+ * A table in emergency refund keeps a claimed seat's ledger, emptied: that seat
+ * is paid, the same as a closed ledger (else its run waits here forever).
+ */
+export const openLedger = (l: SeatLedger, tableStatus: number | undefined): SeatLedger | null =>
+  tableStatus === TABLE_STATUS.REFUNDED && l.synced_stack === 0n ? null : l;
+
 export class SolanaChain implements Chain {
   readonly base: Connection;
   readonly faucet: PublicKey;
@@ -55,7 +62,7 @@ export class SolanaChain implements Chain {
     if (!local) {
       if (urls.some((u) => u.protocol !== "https:")) throw new Error("Devnet RPC endpoints require HTTPS");
       if (await chain.base.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("arena requires Solana Devnet");
-      if (!(await verifyTee(o.perUrl)).ok) throw new Error("PER failed pinned TEE attestation");
+      if (!PUBLIC_ER && !(await verifyTee(o.perUrl)).ok) throw new Error("PER failed pinned TEE attestation");
     }
     return chain;
   }
@@ -69,8 +76,8 @@ export class SolanaChain implements Chain {
     return { cfg: decodeTableConfig(c.data), live: !!r?.owner.equals(DELEGATION_PROGRAM_ID), committed };
   }
   async readLedger(config: PublicKey, seat: number) {
-    const a = await this.base.getAccountInfo(tableAddresses(config).ledger(seat));
-    return a ? decodeLedger(a.data) : null;
+    const [a, c] = await this.base.getMultipleAccountsInfo([tableAddresses(config).ledger(seat), config]);
+    return a ? openLedger(decodeLedger(a.data), c ? decodeTableConfig(c.data).status : undefined) : null;
   }
   async balance(pk: PublicKey) { return BigInt(await this.base.getBalance(pk)); }
   async fund(to: PublicKey, lamports: bigint) {

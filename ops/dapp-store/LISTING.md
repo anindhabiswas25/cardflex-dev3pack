@@ -25,9 +25,9 @@ Publisher Policy (`legal.solanamobile.com/publisher-policy-web`, updated 2026-07
 | App name (≤ 25) | `Card Flex` |
 | Package name (can't change later) | `com.cardflex.app` |
 | Short description (≤ 50) | `Provably fair card game vs AI agents on Solana` |
-| Website | `https://dev3pack.200-141-10-27.sslip.io` |
-| Terms of service | `https://dev3pack.200-141-10-27.sslip.io/terms` |
-| Privacy policy | `https://dev3pack.200-141-10-27.sslip.io/privacy` |
+| Website | `https://cardflex.live` |
+| Terms of service | `https://cardflex.live/terms` |
+| Privacy policy | `https://cardflex.live/privacy` |
 | Support / contact email | _yours_ |
 
 ### Long description

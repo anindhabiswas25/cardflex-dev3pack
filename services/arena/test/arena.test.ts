@@ -1,3 +1,4 @@
+import { openLedger } from "../src/chain.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
@@ -471,4 +472,30 @@ test("bring your own agent: register a name, play verified with the key; names a
   const flex = await arena.open({ callsign: "Flex Byte", startKey: "operator-start-key-123", world: a.state.world });
   assert.equal(arena.store.run(flex.runId)!.verified, 1);
   assert.throws(() => arena.registerAgent("Flex Byte"), /Byte agent already plays/);
+});
+
+test("onAir: a world is live only while its table can be read (not while it hangs unseated or in an outage)", async () => {
+  const { chain, arena, advance } = setup();
+  const read = chain.readRuntime.bind(chain);
+  chain.readRuntime = async () => null as never; // the PER refuses us: nobody can be seated
+  const a = await arena.open({ callsign: "Nova", hands: 5, agents: 2, bots: 0 });
+  assert.equal(arena.worlds().live[0].onAir, true, "a lobby filling up is shown");
+  await arena.open({ callsign: "Pixel", world: a.state.world });
+  await arena.tick(); await arena.tick();
+  assert.equal(arena.worlds().live[0].onAir, false);
+  chain.readRuntime = read; advance(3_000);
+  await arena.tick(); await arena.tick();
+  assert.equal(arena.worlds().live[0].onAir, true);
+  chain.readRuntime = async () => null as never;
+  advance(60_000); await arena.tick();
+  assert.equal(arena.worlds().live[0].onAir, true, "a blip doesn't hide a game");
+  advance(61_000); await arena.tick();
+  assert.equal(arena.worlds().live[0].onAir, false);
+});
+
+test("a claimed seat of a refunded table counts as paid; an unclaimed one doesn't", () => {
+  const l = (synced_stack: bigint) => ({ synced_stack }) as unknown as Parameters<typeof openLedger>[0];
+  assert.equal(openLedger(l(0n), 2), null);
+  assert.ok(openLedger(l(5n), 2), "refund not claimed yet");
+  assert.ok(openLedger(l(0n), 1), "a live table: broke, but still seated");
 });

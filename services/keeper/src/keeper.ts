@@ -4,7 +4,7 @@
 // token grants reads, never signatures).
 import { Connection, Keypair, PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import {
-  DELEGATION_PROGRAM_ID, abortLostHand, applyTopUp, confirmByPolling, isProgramError, cancelHand, joinSeat, PHASE, cancelSalts, commitHand, dealHand, decodeRuntime, decodeTableConfig, delegationRecordPda, nextHand, requestShuffle,
+  DELEGATION_PROGRAM_ID, ENDPOINTS, abortLostHand, applyTopUp, confirmByPolling, isProgramError, cancelHand, joinSeat, PHASE, cancelSalts, commitHand, dealHand, decodeRuntime, decodeTableConfig, delegationRecordPda, nextHand, requestShuffle,
   endSession, sessionCommits, revealHand, sideShowView, sizeOf, startHand, cashOut, decodeLedger, syncHand, tableAddresses, timeoutTurn, turnSecs, type TableRuntime,
 } from "@card-flex/client-sdk";
 import { indexHand } from "@card-flex/api/indexer";
@@ -283,7 +283,7 @@ export class Keeper {
           // Holding the table authority, re-create what was lost now (the table
           // is IDLE until the next start_hand), or every later hand stalls too.
           if (this.o.operator && rt.authority.equals(this.o.operator.publicKey)) {
-            await repairTable({ base: this.o.base, perUrl: this.o.perUrl ?? "https://devnet-tee.magicblock.app", authority: this.o.operator, config, log: (m: string) => this.log(`${short} ${m}`) })
+            await repairTable({ base: this.o.base, perUrl: this.o.perUrl ?? ENDPOINTS.devnet.per, authority: this.o.operator, config, log: (m: string) => this.log(`${short} ${m}`) })
               .catch((e) => this.log(`${short} repair failed: ${String((e as Error).message ?? e).slice(0, 160)} (run cf-admin table repair)`));
           }
           break;
@@ -303,7 +303,7 @@ export class Keeper {
           const operator = this.o.operator;
           if (!operator) throw new Error("no operator key");
           st.recycling = true;
-          const o = { base: this.o.base, perUrl: this.o.perUrl ?? "https://devnet-tee.magicblock.app", authority: operator, config, log: (m: string) => this.log(`${short} ${m}`) };
+          const o = { base: this.o.base, perUrl: this.o.perUrl ?? ENDPOINTS.devnet.per, authority: operator, config, log: (m: string) => this.log(`${short} ${m}`) };
           // Resume: if the close already landed, only the reopen is left.
           const r = await this.o.base.getAccountInfo(tableAddresses(config).runtime);
           if (r && !r.owner.equals(DELEGATION_PROGRAM_ID)) await openTable(o);

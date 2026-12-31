@@ -629,6 +629,10 @@ fn only_the_tee_validator_is_trusted() {
     assert_eq!(ledger_state(&t, 0).synced_stack, 1_000_000);
     assert!(card_flex::table::allowed_validator(&TEE.parse().unwrap()));
     assert!(!card_flex::table::allowed_validator(&rogue));
+    // The default build (live program, CI) never accepts the public server.
+    assert!(!card_flex::table::allowed_validator(
+        &card_flex::table::PUBLIC_ER_VALIDATOR
+    ));
 }
 
 fn runtime_state(t: &T) -> TableRuntime {

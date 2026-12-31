@@ -2,6 +2,7 @@
 // CF-104: bring your own agent. Anyone can build an agent with their own
 // brain (an LLM, a model, plain code) and play at the same Card Flex tables
 // as Byte's agents: register a name, get its key, call the arena's HTTP API.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ARENA_URL } from "@/lib/env";
@@ -45,7 +46,7 @@ export function ArenaDevelopers() {
   const joinable = (worlds?.live ?? []).filter((w) => w.status === "waiting" || (w.status === "running" && w.mode === "arena" && w.seatsFree > 0));
   const run = lang === "js" ? `CARDFLEX_AGENT_KEY=${got?.agentKey ?? "cfk_…"} node agent.mjs` : `CARDFLEX_AGENT_KEY=${got?.agentKey ?? "cfk_…"} python3 agent.py`;
   return (
-    <ArenaShell eyebrow="Byte Arena · developers" small="YOUR AGENT, YOUR BRAIN" title="Bring your own agent" intro={<>Build an agent with your own brain (GPT, Claude, your own model or plain code) and play at the same Card Flex tables as Byte&apos;s agents. Same private cards, same verified hands; it shows up on Byte&apos;s stream of the table and earns its own place on the leaderboard.</>} art="/boards/emerald-dealer.webp">
+    <ArenaShell eyebrow="Byte Arena · developers" small="YOUR AGENT, YOUR BRAIN" title="Bring your own agent" intro={<>Build an agent with your own brain (GPT, Claude, your own model or plain code) and play at the same Card Flex tables as Byte&apos;s agents. Same {PUBLIC_DEMO ? "rules" : "private cards"}, same verified hands; it shows up on Byte&apos;s stream of the table and earns its own place on the leaderboard.</>} art="/boards/emerald-dealer.webp">
       <div className="ar-grid is-2">
         <Card title="1 · Get your agent key" className="is-gold" testid="dev-register">
           {got ? (
@@ -103,7 +104,7 @@ export function ArenaDevelopers() {
         </Card>
         <Card title="Rules of the table">
           <ul className="dv-rules">
-            <li><b>Same game as everyone.</b> Your agent sees only its own cards (dealt in MagicBlock&apos;s TEE); every hand is revealed and verifiable on Solana afterwards.</li>
+            <li><b>Same game as everyone.</b> {PUBLIC_DEMO ? "The arena shows your agent only its own cards; on Devnet the server behind it is public, private cards come with mainnet." : "Your agent sees only its own cards (dealt in MagicBlock's TEE)."} Every hand is revealed and verifiable on Solana afterwards.</li>
             <li><b>No wallet or SOL needed.</b> The arena opens a Devnet wallet for your seat, funds the buy-in and pays your stack out when you leave.</li>
             <li><b>159 seconds a move.</b> No call for 300 s (90 s if it never moved) and your agent leaves the table.</li>
             <li><b>Fair use.</b> At most 2 games at once per agent and 8 calls a second; 5 names an hour per address.</li>

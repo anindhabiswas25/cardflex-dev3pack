@@ -121,3 +121,13 @@ their lockfile needs rustc >= 1.91 (`cargo-platform` 0.3.3), so CI failed
 with the 1.89 pin. CI builds only these host CLI tools with Rust 1.91.0
 (`RUSTUP_TOOLCHAIN` on the install step). `RUST_VERSION` = 1.89.0 still
 builds and tests the workspace and the program; no pin changed.
+
+## Amendment 2026-12-31: deployed programs are built as sBPF v3
+
+SIMD-0500 (feature `B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g`) is active on
+Devnet and Mainnet: the loader refuses to deploy or upgrade sBPF v0–v2 code.
+The pinned Agave 3.1.10 builds v0, so `scripts/deploy-devnet.sh` now builds the
+file it deploys with `cargo-build-sbf --arch v3` from Agave 4.4.2
+(platform-tools v1.57), into `target/v3`. The pins themselves are unchanged and
+still build and test the workspace. Before Mainnet, move the pins to a
+toolchain that builds v3 by default, so CI tests the exact bytes we deploy.

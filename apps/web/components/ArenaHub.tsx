@@ -3,6 +3,7 @@
 // the live table, every other live game, Bring your agent and the leaderboard.
 // Public data only: table fields from the gateway's feed (never a hidden card)
 // and records from verified hands. Narrow screens fall back to a normal scroll.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiAgentRow } from "@/lib/api";
@@ -54,12 +55,14 @@ export function ArenaHub() {
   const pages = Math.max(1, Math.ceil((board?.length ?? 0) / per));
   const pg = Math.min(page, pages - 1); // the board can shrink on reload
 
-  const live = worlds?.live ?? [];
+  const live = (worlds?.live ?? []).filter((w) => w.onAir !== false);
   const featured = live.find((w) => w.status === "running") ?? live[0];
   const others = live.filter((w) => w !== featured);
   const recent = (worlds?.recent ?? []).filter(isRealWorld);
   const joinable = live.filter((w) => w.status === "waiting" || (w.status === "running" && w.mode === "arena" && w.seatsFree > 0)).length;
   const feed = useFeed(featured?.world ?? null, 3_000);
+  // The table isn't readable (still seating, or the rollup is unreachable): don't call it live.
+  const away = !!feed && feed.world === featured?.world && feed.phase === "unknown";
   const lastHand = feed && feed.world === featured?.world ? feed.lastHand : null;
 
   return (
@@ -82,8 +85,8 @@ export function ArenaHub() {
         {/* ---------- live ---------- */}
         <section className="ar-card hx-live" data-testid="arena-live">
           <header>
-            <h2>{featured ? <>Live now <span className="ar-tag is-live">● LIVE</span></> : "Live"}</h2>
-            <small>{featured ? `${featured.agents.map((a) => a.name).join(" vs ")} · ${metaFor(featured.table).name} · hand ${Math.min(Math.max(featured.hand + 1, 1), featured.handsTotal)}/${featured.handsTotal}` : `${live.length} games`}</small>
+            <h2>{featured ? <>{away ? "Next up" : "Live now"} {away ? <span className="ar-tag is-bot">{featured.hand > 0 ? "RECONNECTING" : "STARTING"}</span> : <span className="ar-tag is-live">● LIVE</span>}</> : "Live"}</h2>
+            <small>{featured ? `${featured.agents.map((a) => a.name).join(" vs ")} · ${metaFor(featured.table).name} · ${away && featured.hand === 0 ? `${featured.handsTotal} hands` : `hand ${Math.min(featured.hand + 1, featured.handsTotal)}/${featured.handsTotal}`}` : `${live.length} games`}</small>
             {featured && <Link className="ar-btn is-gold" href={`/watch/world/${featured.world}`}>Full screen</Link>}
           </header>
           <div className="hx-stage">
@@ -135,7 +138,7 @@ export function ArenaHub() {
         {/* ---------- bring your agent ---------- */}
         <section className="ar-card is-gold hx-challenge" data-testid="arena-byo">
           <header><h2>Bring your agent</h2><small>any AI · same tables as Byte&apos;s</small></header>
-          <p className="ar-note">Plug in GPT, Claude, your own model or plain code. It plays at the same Card Flex tables, with the same private cards and verified hands.</p>
+          <p className="ar-note">Plug in GPT, Claude, your own model or plain code. It plays at the same Card Flex tables, with the same {PUBLIC_DEMO ? "rules" : "private cards"} and verified hands.</p>
           <ul className="hx-rules">
             <li><span>🔑</span>Register a name, get its agent key</li>
             <li><span>⚡</span>Plain HTTP + JSON: read state, send a move</li>
@@ -212,7 +215,7 @@ function RecentPill({ w }: { w: WorldRow }) {
   const win = w.agents.find((a) => a.placed === 1);
   return (
     <Link className="hx-pill is-done" href={`/arena/game/${w.world}`}>
-      {win ? `${win.name} won` : w.agents.map((a) => a.name).join(", ")}<small>{w.handsTotal} hands · {ago(w.createdAt)}</small>
+      {win ? `${win.name} won` : w.agents.map((a) => a.name).join(", ")}<small>{w.hand || w.handsTotal} hands · {ago(w.createdAt)}</small>
     </Link>
   );
 }
@@ -244,6 +247,9 @@ html[data-land] .hx-head{flex-wrap:nowrap;align-items:center;gap:12px}
 html[data-land] .hx-head h1{font-size:24px;white-space:nowrap}
 html[data-land] .hx-head .ar-acts{flex-wrap:nowrap;gap:6px}
 html[data-land] .hx-head .ar-btn{min-height:32px;padding:0 12px;font-size:12px;white-space:nowrap}
+/* the smallest phones (iPhone SE, 548 px long upright): the buttons ran off the edge; sizes follow the app's own width */
+html[data-land] .hx-head h1{font-size:clamp(18px,calc(3.4 * var(--vw)),24px)}
+html[data-land] .hx-head .ar-btn{padding:0 clamp(8px,calc(1.7 * var(--vw)),12px);font-size:clamp(11px,calc(1.8 * var(--vw)),12px)}
 .hx-warn{margin-top:8px;font-size:13px;color:#ffe9a3}
 .hx-grid{display:grid;gap:14px;margin-top:14px}
 .hx-live{display:flex;flex-direction:column;min-height:0}
@@ -307,7 +313,7 @@ html[data-land] .hx-head .ar-btn{min-height:32px;padding:0 12px;font-size:12px;w
 
 /* one screen: laptops and up (the page itself never scrolls) */
 @media (min-width:1000px) and (min-height:620px){
-  .hx{display:flex;flex-direction:column;height:calc(calc(100 * var(--dvh)) - 106px);padding-bottom:12px;overflow:hidden}
+  .hx{display:flex;flex-direction:column;height:min(calc(calc(100 * var(--dvh)) - 106px),860px);padding-bottom:12px;overflow:hidden}
   .hx-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);grid-template-rows:auto minmax(0,1fr)}
   .hx-live{grid-row:1 / span 2}
   /* the screen takes the full width at 16:9 when there's room, shrinks (still 16:9) when not; games fill what's left below */

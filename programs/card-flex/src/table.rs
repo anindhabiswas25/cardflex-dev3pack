@@ -72,6 +72,9 @@ pub const MAX_RAKE_BPS: u16 = 1_000;
 pub const TEE_VALIDATOR: Pubkey = pubkey!("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
 /// Local MagicBlock stack validator, accepted only with feature `local-stack`.
 pub const LOCAL_STACK_VALIDATOR: Pubkey = pubkey!("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev");
+/// MagicBlock's public Devnet validator (devnet-as), accepted only with
+/// feature `public-er`. It is no TEE: every account in it is readable.
+pub const PUBLIC_ER_VALIDATOR: Pubkey = pubkey!("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57");
 /// Local stack only (`local_vrf_deal`, feature `local-stack`): the local VRF
 /// stand-in's key. Its secret is derived from a PUBLIC seed
 /// (sha256("card-flex local-stack vrf oracle v1")), so anyone can sign as it:
@@ -80,7 +83,9 @@ pub const LOCAL_STACK_VALIDATOR: Pubkey = pubkey!("mAGicPQYBMvcYveUZA5F5UNNwyHvf
 pub const LOCAL_VRF_ORACLE: Pubkey = pubkey!("CdYCPEdtb2C8igN3GnyJcBh9nmahkd1vumVVXPqtNQmP");
 
 pub fn allowed_validator(key: &Pubkey) -> bool {
-    *key == TEE_VALIDATOR || (cfg!(feature = "local-stack") && *key == LOCAL_STACK_VALIDATOR)
+    *key == TEE_VALIDATOR
+        || (cfg!(feature = "local-stack") && *key == LOCAL_STACK_VALIDATOR)
+        || (cfg!(feature = "public-er") && *key == PUBLIC_ER_VALIDATOR)
 }
 
 /// Base-layer table status (ADR 0004). 0 is never a valid status.

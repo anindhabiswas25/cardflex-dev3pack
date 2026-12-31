@@ -1,3 +1,4 @@
+import { PUBLIC_DEMO } from "@/lib/mode";
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { Providers } from "@/components/Providers";
@@ -12,7 +13,9 @@ const outfit = Outfit({ subsets: ["latin"], weight: ["300", "400", "500", "600"]
 
 export const metadata: Metadata = {
   title: "Card Flex — Fortune Favours the Bold",
-  description: "Provably fair card game on Solana. Private cards, every hand verifiable.",
+  description: PUBLIC_DEMO
+    ? "Provably fair card game on Solana. Every hand verifiable, private cards on mainnet."
+    : "Provably fair card game on Solana. Private cards, every hand verifiable.",
 };
 export const viewport: Viewport = { themeColor: "#0b0418" };
 

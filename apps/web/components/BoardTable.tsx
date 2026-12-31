@@ -2,6 +2,7 @@
 // table fill one screen; seats sit around the rim, your cards rest on the front
 // rim, and your actions are split either side of your character. All game logic
 // comes from useTable via TableView; only the look is new.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -190,10 +191,10 @@ export function BoardTable(p: Props) {
         <button
           className={`tb-pill ${r === null ? "" : r.ok ? "is-ok" : "is-bad"}`}
           onClick={() => r && !r.ok && tee.retry()}
-          title={r === null ? "Checking the TEE attestation…" : r.ok ? `Intel TDX quote verified · TCB ${r.tcbStatus} · measurements pinned` : `Attestation failed: ${r.reasons.join("; ")} (click to retry)`}
+          title={PUBLIC_DEMO ? "Devnet runs on MagicBlock's public server; private cards come with mainnet" : r === null ? "Checking the TEE attestation…" : r.ok ? `Intel TDX quote verified · TCB ${r.tcbStatus} · measurements pinned` : `Attestation failed: ${r.reasons.join("; ")} (click to retry)`}
           data-testid="tee-badge"
         >
-          {r === null ? "◌ checking TEE" : r.ok ? "🛡 TEE verified" : "⚠ TEE unverified"}
+          {PUBLIC_DEMO ? "✓ Public Devnet" : r === null ? "◌ checking TEE" : r.ok ? "🛡 TEE verified" : "⚠ TEE unverified"}
         </button>
         {t.seated && <span className="tb-pill is-ok">● seated</span>}
         {/* CF-084 (ADR 0007): sessions of MagicBlock's free commits */}

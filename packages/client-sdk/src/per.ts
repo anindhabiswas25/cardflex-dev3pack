@@ -2,19 +2,67 @@
 // Findings CF-003: the token lasts 30 days with no refresh endpoint, so the
 // identity that reads a hand is a per-sit-down session key, never the wallet.
 import { Connection, Keypair, PublicKey, Transaction, type Commitment, type ConnectionConfig, type TransactionInstruction } from "@solana/web3.js";
-import { getAuthToken } from "@magicblock-labs/ephemeral-rollups-sdk";
 import nacl from "tweetnacl";
-import { ENDPOINTS } from "./constants.ts";
+import { ENDPOINTS, PUBLIC_ER } from "./constants.ts";
 
 /** A fresh session key for one sit-down. Keep it in memory or session storage only. */
 export const newSessionKey = () => Keypair.generate();
+
+/** First and longest pause after the PER bans this IP. */
+const BAN_PAUSE_MS = 60_000, BAN_PAUSE_MAX_MS = 15 * 60_000;
+let pausedUntil = 0;
+let nextPauseMs = BAN_PAUSE_MS;
+
+/** How long this process still leaves the PER alone (0 = not paused). */
+export const perPausedMs = (now = Date.now()) => Math.max(0, pausedUntil - now);
+
+/**
+ * fetch for the PER. MagicBlock bans an IP that sends too much (HTTP 429,
+ * "client temporarily banned"), and a process that keeps retrying never lets
+ * the ban run out (2026-12-31: a day of it). So one ban answer pauses every
+ * PER request of this process, 1 min doubling to 15; requests made meanwhile
+ * fail at once, without touching the network. A plain 429 pauses nothing.
+ */
+export async function perFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const left = perPausedMs();
+  if (left > 0) throw new Error(`PER paused for ${Math.ceil(left / 1000)} s (this IP is temporarily banned)`);
+  const res = await fetch(input, init);
+  if (res.status === 429) {
+    const text = await res.clone().text().catch(() => "");
+    // Requests already in flight when the ban was noticed don't lengthen it.
+    if (/banned/i.test(text) && perPausedMs() === 0) {
+      pausedUntil = Date.now() + nextPauseMs;
+      nextPauseMs = Math.min(BAN_PAUSE_MAX_MS, nextPauseMs * 2);
+    }
+  } else if (res.ok) nextPauseMs = BAN_PAUSE_MS;
+  return res;
+}
+
+/** The PER's login: sign a challenge, get a JWT (the MagicBlock SDK's own hides why a login failed). */
+async function perAuth(perUrl: string, publicKey: PublicKey, sign: (message: Uint8Array) => Promise<Uint8Array>): Promise<PerToken> {
+  // The public server has no login: anyone reads everything (an empty token = no token).
+  if (PUBLIC_ER) return { token: "", expiresAt: Date.now() + 30 * 864e5 };
+  const left = perPausedMs();
+  if (left > 0) throw new Error(`PER paused for ${Math.ceil(left / 1000)} s (this IP is temporarily banned)`);
+  // /auth/challenge answers even during a ban: plain fetch, so it can't reset the pause.
+  const c = (await (await fetch(`${perUrl}/auth/challenge?pubkey=${publicKey.toBase58()}`, { signal: AbortSignal.timeout(RPC_TIMEOUT_MS) })).json()) as { challenge?: string; error?: unknown };
+  if (typeof c.challenge !== "string" || !c.challenge) throw new Error(`PER login: no challenge (${authError(c.error)})`);
+  const signature = base58(await sign(new TextEncoder().encode(c.challenge)));
+  const res = await perFetch(`${perUrl}/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+    body: JSON.stringify({ pubkey: publicKey.toBase58(), challenge: c.challenge, signature }),
+  });
+  const j = (await res.json().catch(() => ({}))) as { token?: string; error?: unknown };
+  if (res.status !== 200 || typeof j.token !== "string" || !j.token) throw new Error(`PER login failed (HTTP ${res.status}): ${authError(j.error)}`);
+  return { token: j.token, expiresAt: jwtExpiry(j.token) ?? Date.now() + 30 * 864e5 };
+}
+const authError = (e: unknown) => (typeof e === "string" ? e : (e as { message?: string } | undefined)?.message ?? "no reason given");
 
 export type PerToken = { token: string; expiresAt: number };
 
 /** Logs a session key in to PER (the key signs a challenge; no wallet pop-up). */
 export async function perLogin(session: Keypair, perUrl: string = ENDPOINTS.devnet.per): Promise<PerToken> {
-  const { token } = await getAuthToken(perUrl, session.publicKey, async (m: Uint8Array) => nacl.sign.detached(m, session.secretKey));
-  return { token, expiresAt: jwtExpiry(token) ?? Date.now() + 30 * 864e5 };
+  return perAuth(perUrl, session.publicKey, async (m) => nacl.sign.detached(m, session.secretKey));
 }
 
 /**
@@ -22,8 +70,7 @@ export async function perLogin(session: Keypair, perUrl: string = ENDPOINTS.devn
  * for recovery steps the wallet itself must sign in PER, like rotate_session).
  */
 export async function perLoginWithSigner(publicKey: PublicKey, sign: (message: Uint8Array) => Promise<Uint8Array>, perUrl: string = ENDPOINTS.devnet.per): Promise<PerToken> {
-  const { token } = await getAuthToken(perUrl, publicKey, sign);
-  return { token, expiresAt: jwtExpiry(token) ?? Date.now() + 30 * 864e5 };
+  return perAuth(perUrl, publicKey, sign);
 }
 
 /** Expiry (ms) from the token's JWT `exp`, if present. */
@@ -46,7 +93,7 @@ export function jwtExpiry(token: string): number | null {
  */
 export function perConnection(token: string | null, perUrl: string = ENDPOINTS.devnet.per, commitment: Commitment = "confirmed", httpAgent?: ConnectionConfig["httpAgent"]) {
   const q = token ? `?token=${token}` : "";
-  return new Connection(`${perUrl}${q}`, { commitment, wsEndpoint: `${perUrl.replace(/^http/, "ws")}${q}`, ...(httpAgent ? { httpAgent } : {}), ...rpcTimeout() });
+  return new Connection(`${perUrl}${q}`, { commitment, wsEndpoint: `${perUrl.replace(/^http/, "ws")}${q}`, ...(httpAgent ? { httpAgent } : {}), ...rpcTimeout(), fetch: perFetch as unknown as ConnectionConfig["fetch"] });
 }
 
 /** Longest one RPC request may take (2026-11-25: requests that never answered froze the keeper and a drill). */

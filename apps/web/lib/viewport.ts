@@ -3,8 +3,10 @@
 // window sizes and touch coordinates are those of the upright screen. Use
 // these helpers instead of window.innerWidth/innerHeight and raw clientX/Y.
 
-/** Runs before hydration (inline in app/layout.tsx); keep it ES5, no imports. */
-export const ORIENT_SCRIPT = `(function(){var d=document.documentElement;function f(){var s=screen,o=s.orientation&&s.orientation.type,w=innerWidth,h=innerHeight;var phone=matchMedia("(pointer:coarse)").matches&&Math.min(s.width,s.height)<=540;var up=o?o.indexOf("portrait")===0:h>w;phone?d.setAttribute("data-land",""):d.removeAttribute("data-land");phone&&up?d.setAttribute("data-rot",""):d.removeAttribute("data-rot")}f();addEventListener("resize",f);addEventListener("orientationchange",f);screen.orientation&&screen.orientation.addEventListener("change",f)})()`;
+/** Runs before hydration (inline in app/layout.tsx); keep it ES5, no imports.
+ *  Never in a frame (the arena hub's live table, Byte's embed): the page around it is already turned,
+ *  and turning again drew the table sideways. */
+export const ORIENT_SCRIPT = `(function(){var d=document.documentElement;function f(){var s=screen,o=s.orientation&&s.orientation.type,w=innerWidth,h=innerHeight;var phone=self===top&&matchMedia("(pointer:coarse)").matches&&Math.min(s.width,s.height)<=540;var up=o?o.indexOf("portrait")===0:h>w;phone?d.setAttribute("data-land",""):d.removeAttribute("data-land");phone&&up?d.setAttribute("data-rot",""):d.removeAttribute("data-rot")}f();addEventListener("resize",f);addEventListener("orientationchange",f);screen.orientation&&screen.orientation.addEventListener("change",f)})()`;
 
 /** A phone, either way up: it shows the landscape layout. */
 export const isLand = () => typeof document !== "undefined" && document.documentElement.hasAttribute("data-land");

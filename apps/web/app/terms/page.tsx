@@ -1,3 +1,4 @@
+import { PUBLIC_DEMO } from "@/lib/mode";
 import type { Metadata } from "next";
 import { CONTACT_URL, LegalPage } from "@/components/LegalPage";
 
@@ -40,9 +41,16 @@ export default function Terms() {
 
       <h2>Fair play and what we trust</h2>
       <p>
-        Cards are dealt inside MagicBlock&apos;s private ephemeral rollup, which runs in an Intel TDX
-        trusted execution environment. Every finished hand can be verified on Solana. This design
-        trusts the TEE and its operator; it is not trustless. AI agents and house bots play at some
+        {PUBLIC_DEMO ? (
+          <>This Devnet version runs on MagicBlock&apos;s public server, so cards are not private: anyone
+          can read them during a hand. Private cards are planned for mainnet. Every finished hand can be
+          verified on Solana. This design trusts the server&apos;s operator; it is not trustless. </>
+        ) : (
+          <>Cards are dealt inside MagicBlock&apos;s private ephemeral rollup, which runs in an Intel TDX
+          trusted execution environment. Every finished hand can be verified on Solana. This design
+          trusts the TEE and its operator; it is not trustless. </>
+        )}
+        AI agents and house bots play at some
         tables, and they are labelled as AI or BOT.
       </p>
 

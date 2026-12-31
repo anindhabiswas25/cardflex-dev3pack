@@ -11,6 +11,8 @@
 #        scripts/deploy-devnet.sh --dev      (default features under the DEVELOPMENT
 #                                             program ID, card_flex-dev-program-keypair.json;
 #                                             first run creates the program; never the live ID)
+#        scripts/deploy-devnet.sh --dev-public  (--dev, plus tables on MagicBlock's public Devnet
+#                                             server: demo only, cards are NOT private there)
 # Env:   CARDFLEX_KEYS (default ~/.config/cardflex), CARDFLEX_RPC (default MagicBlock devnet)
 set -euo pipefail
 
@@ -21,26 +23,45 @@ fallback_rpc="https://api.devnet.solana.com"
 deployer="$keys/devnet-deployer.json"
 program_kp="$keys/card_flex-program-keypair.json"
 buffer_kp="$keys/upgrade-buffer.json"
-if [[ "${1:-}" == "--dev" ]]; then
+if [[ "${1:-}" == --dev* ]]; then
   program_kp="$keys/card_flex-dev-program-keypair.json"
   buffer_kp="$keys/upgrade-buffer-dev.json"
 fi
 so="$root/target/deploy/card_flex.so"
 program_id="$(solana-keygen pubkey "$program_kp")"
 
+# Since SIMD-0500 (active on Devnet and Mainnet, 2026-12) the loader refuses
+# new sBPF v0-v2 code, and the pinned Agave 3.1.10 builds v0. Until the pins
+# move (ADR 0001), the file we DEPLOY is built as v3 with a newer
+# cargo-build-sbf; local builds, tests and CI keep the pinned toolchain.
+sbf="${CARDFLEX_BUILD_SBF:-$HOME/.local/share/solana/install/releases/4.4.2/solana-release/bin/cargo-build-sbf}"
+# The pinned `solana` CLI refuses v3 files too: use the one next to that build tool.
+solana() { "$(dirname "$sbf")/solana" "$@"; }
+build_v3() {
+  [[ -x "$sbf" ]] || { echo "need cargo-build-sbf >= 4.3.0 (set CARDFLEX_BUILD_SBF): $sbf not found"; exit 1; }
+  CARGO_TARGET_DIR="$root/target/v3" "$sbf" --arch v3 --manifest-path programs/card-flex/Cargo.toml \
+    --sbf-out-dir "$root/target/v3/deploy" ${1:+--features "$1"} -- --locked >/dev/null
+  so="$root/target/v3/deploy/card_flex.so"
+  readelf -h "$so" | grep -q 'Flags: *0x3' || { echo "$so is not sBPF v3"; exit 1; }
+}
 cd "$root"
 case "${1:-}" in
   --release)
     echo "== build (public Devnet, default features)"
     anchor build >/dev/null
     node -e 'const idl=require("./target/idl/card_flex.json"); if (idl.instructions.some(i=>["poc_deal","local_vrf_deal"].includes(i.name))) process.exit(1)'
+    build_v3 ""
     ;;
   --dev)
     echo "== build (development program ID, default features)"
-    anchor build -- --features dev-program-id >/dev/null
+    build_v3 dev-program-id
     ;;
-  "") echo "== build (devnet POC variant)"; anchor build -- --features poc-test-deck >/dev/null ;;
-  *) echo "usage: scripts/deploy-devnet.sh [--release|--dev]" >&2; exit 2 ;;
+  --dev-public)
+    echo "== build (development program ID + PUBLIC Devnet server: cards not private)"
+    build_v3 dev-program-id,public-er
+    ;;
+  "") echo "== build (devnet POC variant)"; anchor build -- --features poc-test-deck >/dev/null; build_v3 poc-test-deck ;;
+  *) echo "usage: scripts/deploy-devnet.sh [--release|--dev|--dev-public]" >&2; exit 2 ;;
 esac
 size=$(stat -c %s "$so")
 echo "   program size: $size bytes"
@@ -98,9 +119,4 @@ ok = a[:len(b)] == b and set(a[len(b):]) <= {0}
 print("   on-chain program matches local build" if ok else "   MISMATCH between on-chain and local build")
 sys.exit(0 if ok else 1)
 EOF
-# --dev leaves a dev-ID build (and IDL) in target/: restore the default build,
-# or the SDK's IDL check and the next live deploy would pick up the dev ID.
-if [[ "${1:-}" == "--dev" ]]; then
-  echo "== restore the default build in target/"
-  anchor build >/dev/null
-fi
+# The --dev builds go to target/v3 only, so target/ still holds the default build.

@@ -1,6 +1,7 @@
 # dev3pack deployment (Byte Arena)
 
-Public: https://dev3pack.200-141-10-27.sslip.io — its own Hostinger VPS
+Public: https://cardflex.live (nginx-cardflex.live.conf); the older https://dev3pack.200-141-10-27.sslip.io (nginx.conf)
+still works because the Byte document calls it. Its own Hostinger VPS
 (since 2026-12-23), separate from the live Card Flex site. It runs the DEVELOPMENT program
 `Efaf8cwnToJk5RTPtNq5tjMkJs9UL7bhSy6BshRZcEPB` and its tables; the live site,
 its program and lobby tables are never touched.

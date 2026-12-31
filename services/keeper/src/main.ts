@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { Agent } from "node:https";
 import { Agent as HttpAgent } from "node:http";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
-import { DELEGATION_PROGRAM_ID, ENDPOINTS, PROGRAM_ID, loadVerifier, magicFeeVault, perConnection, perLogin, rpcTimeout, runtimePda, sizeOf, verifierWasmUrl } from "@card-flex/client-sdk";
+import { DELEGATION_PROGRAM_ID, ENDPOINTS, PROGRAM_ID, loadVerifier, magicFeeVault, perConnection, perLogin, perPausedMs, rpcTimeout, runtimePda, sizeOf, verifierWasmUrl } from "@card-flex/client-sdk";
 import { Store } from "@card-flex/api/store";
 import { Keeper } from "./keeper.ts";
 import { runKeeper, type RunStatus } from "./run.ts";
@@ -38,7 +38,17 @@ const base = new Connection(env.CARDFLEX_BASE_RPC ?? ENDPOINTS.devnet.base, { co
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(env.CARDFLEX_KEEPER_KEY, "utf8"))));
 const perUrl = env.CARDFLEX_PER_RPC ?? ENDPOINTS.devnet.per;
 // CF-065: the keeper's own login (tables name it with `cf-admin table keeper`).
-const token = env.CARDFLEX_PER_TOKEN ?? (await perLogin(key, perUrl)).token;
+// A refused login waits here instead of exiting: a restart loop kept the IP banned for a day (2026-12-31).
+async function login(): Promise<string> {
+  for (;;) {
+    try { return (await perLogin(key, perUrl)).token; } catch (e) {
+      const wait = Math.max(30_000, perPausedMs() + 1_000);
+      console.error(`${String((e as Error)?.message ?? e).slice(0, 160)}; next try in ${Math.round(wait / 1000)} s`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+const token = env.CARDFLEX_PER_TOKEN ?? (await login());
 // CF-061: a small, explicit keep-alive pool; the PER throttles new connections per IP.
 // (an http:// endpoint, e.g. the local stack, needs an http.Agent)
 const agentOpts = { keepAlive: true, maxSockets: Number(env.PER_SOCKETS ?? 16) };

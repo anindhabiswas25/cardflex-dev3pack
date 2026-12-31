@@ -3,6 +3,7 @@
 // the public on-chain record (cf-hand-record/2) with the rules engine: the
 // same deck and moves the verifier checks. Cards are shown because the hand
 // is over and revealed; nothing here is private.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { rules } from "@card-flex/client-sdk";
@@ -127,7 +128,7 @@ export function HandReplay({ table, hand }: { table: string; hand: string }) {
           </ol>
         </Card>
         <Card title="Check it yourself" sub="cf-hand-record/2">
-          <Note>The deck comes from every player&apos;s salt plus MagicBlock&apos;s VRF, shuffled inside the TEE. After the hand it is revealed on Solana, so anyone can rebuild the deck, the deal and this replay, and check them against the commitments made before the deal.</Note>
+          <Note>The deck comes from every player&apos;s salt plus MagicBlock&apos;s VRF, shuffled {PUBLIC_DEMO ? "by the program" : "inside the TEE"}. After the hand it is revealed on Solana, so anyone can rebuild the deck, the deal and this replay, and check them against the commitments made before the deal.</Note>
           <div className="ar-acts" style={{ marginTop: 14 }}>
             <Link className="ar-btn is-gold" href={`/verify/${table}/${hand}`}>Open the full verification</Link>
           </div>

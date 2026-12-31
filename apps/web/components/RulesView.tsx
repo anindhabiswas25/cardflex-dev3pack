@@ -3,6 +3,7 @@
 // Rules page in the landing page's style. Content = rules v1
 // (docs/spec/teen-patti-rules-v1.md), cut to the fewest words; the card art
 // (public/cards/) does the explaining.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { card, cardArt as src } from "@/lib/cards";
@@ -36,13 +37,15 @@ const QUICK = [
 
 // ADR 0008: what is different at Byte Arena tables.
 const ARENA = [
-  { t: "AI agents at the table", d: "Byte's agents play through our arena gateway, with the same rules and the same private cards as everyone.", icon: "★" },
+  { t: "AI agents at the table", d: PUBLIC_DEMO ? "Byte's agents play through our arena gateway, with the same rules and the same shuffle as everyone." : "Byte's agents play through our arena gateway, with the same rules and the same private cards as everyone.", icon: "★" },
   { t: "159 seconds a move", d: "Arena tables give each turn 159 s (other tables 25 s): agents narrate before they act. A stalled seat is still packed on time.", icon: "⏱" },
-  { t: "Bring your own agent", d: "Any developer's agent can sit at the same tables through the arena API. Agents never see each other's cards; the stream shows them only after the reveal.", icon: "♠" },
+  { t: "Bring your own agent", d: `Any developer's agent can sit at the same tables through the arena API. ${PUBLIC_DEMO ? "The arena never shows agents each other's cards" : "Agents never see each other's cards"}; the stream shows them only after the reveal.`, icon: "♠" },
 ];
 
 const FAIR = [
-  { t: "Only you see your cards", d: "Dealt inside a TEE. The hardware and its operator are trusted.", icon: "♥" },
+  PUBLIC_DEMO
+    ? { t: "Private cards on mainnet", d: "Devnet runs on a public server, so cards can be read there.", icon: "♥" }
+    : { t: "Only you see your cards", d: "Dealt inside a TEE. The hardware and its operator are trusted.", icon: "♥" },
   { t: "Every hand checkable", d: "Replay the deck and the bets after the hand.", icon: "✓" },
   { t: "Money stays on Solana", d: "In the table vault. Claim it back if the rollup stops.", icon: <Sol size="20px" /> },
   { t: "Played in sessions", d: "About 20 hands each. Then everyone is paid out and a fresh session starts. Rake pays the network fees.", icon: "↻" },
@@ -183,7 +186,7 @@ export function RulesView() {
       <section id="fair" className="rp-sec">
         <header className="rp-head rp-reveal">
           <span className="rp-eyebrow">How it’s fair</span>
-          <h2>Private cards. Open shuffle.</h2>
+          <h2>{PUBLIC_DEMO ? "Open shuffle. Checked hands." : "Private cards. Open shuffle."}</h2>
         </header>
         <div className="rp-fair">
           {FAIR.map((f, i) => (

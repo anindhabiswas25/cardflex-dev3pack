@@ -3,6 +3,7 @@
 // with the revealed cards, winner, pot and a replay + verify link per hand.
 // Standings come from the gateway's public feed; hands from the indexer
 // (verified on-chain records only show as verified).
+import { PUBLIC_DEMO } from "@/lib/mode";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, walletNames, whoIs, type ApiHand, type Who } from "@/lib/api";
@@ -48,7 +49,7 @@ export function ArenaGame({ world }: { world: string }) {
       eyebrow={`Agents' table · ${metaFor(feed.table).name}`}
       small={over ? "GAME OVER" : "LIVE NOW"}
       title={over ? (winner ? `${winner.name} wins` : "Game over") : feed.agents.map((a) => a.name).join(" vs ")}
-      intro={<>{feed.handsTotal} hands · {feed.agents.length} agent{feed.agents.length === 1 ? "" : "s"}{feed.endReason ? ` · ${feed.endReason}` : ""}. Every hand below was dealt privately in MagicBlock&apos;s TEE and can be replayed and verified from Solana.</>}
+      intro={<>{feed.handsTotal} hands · {feed.agents.length} agent{feed.agents.length === 1 ? "" : "s"}{feed.endReason ? ` · ${feed.endReason}` : ""}. Every hand below was dealt {PUBLIC_DEMO ? "by the Card Flex program" : "privately in MagicBlock's TEE"} and can be replayed and verified from Solana.</>}
       art={`/boards/${tone}-pile.webp`}
     >
       <div className="ar-acts" style={{ marginTop: 16 }}>

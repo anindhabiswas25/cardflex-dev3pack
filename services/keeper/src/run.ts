@@ -10,7 +10,7 @@
 //   every table waited for the slowest one each round (CF-054: deal wait
 //   18 s p50 at 50 tables).
 import type { Connection, PublicKey } from "@solana/web3.js";
-import { decodeRuntime, tableAddresses } from "@card-flex/client-sdk";
+import { PHASE, decodeRuntime, tableAddresses } from "@card-flex/client-sdk";
 import type { Keeper, Snapshot } from "./keeper.ts";
 
 /** Longest a reader-loop PER read may take before it counts as failed. */
@@ -28,6 +28,8 @@ export type RunOpts = {
   /** Tables to drive; called every `scanMs`. */
   tables: () => Promise<PublicKey[]>;
   tickMs?: number;
+  /** Read interval while every table is empty and between hands (default 2,500 ms): the PER bans IPs that ask too much. */
+  idleTickMs?: number;
   scanMs?: number;
   /** Stop when this returns true (tests); runs forever otherwise. */
   stop?: () => boolean;
@@ -44,6 +46,7 @@ const CHUNK = 100; // getMultipleAccountsInfo limit
 
 export async function runKeeper(keeper: Keeper, o: RunOpts): Promise<void> {
   const tickMs = o.tickMs ?? 500;
+  const idleTickMs = Math.max(tickMs, o.idleTickMs ?? 2_500);
   const scanMs = o.scanMs ?? 30_000;
   const stop = o.stop ?? (() => false);
   const log = o.log ?? ((m: string) => console.log(m));
@@ -99,7 +102,8 @@ export async function runKeeper(keeper: Keeper, o: RunOpts): Promise<void> {
       }
       for (const c of list) if (!workers.has(c.toBase58())) workers.set(c.toBase58(), worker(c));
     }
-    await sleep(tickMs);
+    const quiet = list.length > 0 && list.every((c) => { const rt = snaps.get(c.toBase58())?.rt; return !!rt && rt.phase === PHASE.IDLE && rt.occupied === 0; });
+    await sleep(quiet ? idleTickMs : tickMs);
   }
   await Promise.all(workers.values());
 }

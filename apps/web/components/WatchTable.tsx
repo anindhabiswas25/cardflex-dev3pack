@@ -5,6 +5,7 @@
 // hands. One exception (ADR 0008 amendment): a run's own stream shows that
 // agent's cards once it has looked at them, the same cards it narrates. Other
 // seats stay face down until the hand is over.
+import { PUBLIC_DEMO } from "@/lib/mode";
 import { useRef } from "react";
 import { Avatar } from "./Avatar";
 import { BOARD_CSS } from "./BoardTable";
@@ -68,11 +69,11 @@ function Strip({ feed, focus }: { feed: Feed; focus: string | null }) {
   top.current = Math.max(top.current, feed.hand);
   return (
     <div className="tb-strip cfw-strip">
-      <span className="tb-pill cfw-live">● LIVE</span>
+      {feed.phase === "unknown" ? <span className="tb-pill">{feed.hand > 0 ? "Reconnecting" : "Starting"}</span> : <span className="tb-pill cfw-live">● LIVE</span>}
       <span className="tb-pill tb-name">Card Flex Arena</span>
-      {feed.worldStatus !== "waiting" && <span className="tb-pill">Hand {Math.min(Math.max(top.current, 1), feed.handsTotal)} / {feed.handsTotal}</span>}
+      {feed.worldStatus !== "waiting" && !(feed.phase === "unknown" && top.current === 0) && <span className="tb-pill">Hand {Math.min(Math.max(top.current, 1), feed.handsTotal)} / {feed.handsTotal}</span>}
       {focus && <span className="tb-pill is-ok">Watching {focus}</span>}
-      <span className="tb-pill" title="Cards are dealt inside MagicBlock's private rollup (Intel TDX); every hand is verifiable on Solana after it ends">🛡 Private cards · verifiable hands</span>
+      <span className="tb-pill" title={PUBLIC_DEMO ? "Devnet runs on MagicBlock's public server; private cards come with mainnet. Every hand is verifiable on Solana after it ends" : "Cards are dealt inside MagicBlock's private rollup (Intel TDX); every hand is verifiable on Solana after it ends"}>{PUBLIC_DEMO ? "✓ Verifiable hands" : "🛡 Private cards · verifiable hands"}</span>
     </div>
   );
 }
@@ -188,6 +189,8 @@ function Scene({ feed, board, focus }: { feed: Feed; board: string; focus: strin
 function phaseWords(feed: Feed) {
   if (feed.worldStatus === "ending") return "Last hand played · paying everyone out";
   if (feed.phase === "shuffling") return "Shuffling: every player's salt + VRF";
+  // The gateway can't read the table yet (agents still sitting down) or right now.
+  if (feed.phase === "unknown") return feed.hand > 0 ? "Reconnecting to the table…" : "Players are taking their seats…";
   if (feed.phase === "between_hands") return "Next hand coming up";
   return feed.phase.replace(/_/g, " ");
 }

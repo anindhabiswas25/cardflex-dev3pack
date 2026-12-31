@@ -23,6 +23,8 @@ export type Feed = {
 export type WorldRow = {
   world: string; table: string; mode: "arena"; status: string; hand: number; handsTotal: number;
   agents: { name: string; runId: string; status: string; placed: number | null; moves?: number; verified?: boolean }[];
+  /** False: nobody can play it right now (its table can't be read). Missing on older gateways. */
+  onAir?: boolean;
   humans: number; seatsFree: number; createdAt: number; endReason: string | null;
   /** An agent started with the operator key actually played (not a test or a failed start). */
   real?: boolean;
