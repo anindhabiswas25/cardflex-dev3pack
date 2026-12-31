@@ -8,6 +8,7 @@
 // Styles: Rook (tight), Blaze (loose, raises), Ghost (plays blind, bluffs),
 // Mira (balanced), Ox (calls a lot). Decisions use the rules v1 engine and
 // the bot's own hand strength only.
+import { randomInt } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { PHASE, TABLE_STATUS, perPausedMs, type SeatLedger, type TableConfig, type TableRuntime } from "@card-flex/client-sdk";
@@ -106,7 +107,7 @@ export class BotStore {
 
 export class House {
   private readonly conns = new Map<string, Connection>();
-  private readonly mem = new Map<string, { saltFor: bigint | null; cards: { handNo: bigint; cards: number[] } | null; blind: { handNo: bigint; n: number }; nextAt: number; leaveAt: number; cashAt: number; fundedAt: number; seed: number }>();
+  private readonly mem = new Map<string, { saltFor: bigint | null; cards: { handNo: bigint; cards: number[] } | null; blind: { handNo: bigint; n: number }; nextAt: number; leaveAt: number; cashAt: number; fundedAt: number }>();
   private timer: NodeJS.Timeout | null = null;
   private ticking = false;
   private companionBusy = false;
@@ -145,8 +146,9 @@ export class House {
         if (!plan.want || bots.length || plan.freeSeat === null || !r.live || r.cfg.status !== TABLE_STATUS.ACTIVE) continue;
         if (Date.now() - (this.companionAt.get(table) ?? 0) < 15_000) continue;
         this.companionAt.set(table, Date.now());
-        // Never spend what the arena's bots need.
-        if (await this.chain.balance(this.chain.faucet) < r.cfg.min_buy_in + this.cfg.feeMargin + c.reserve) { this.log(`${table.slice(0, 8)}… no companion bot: the bots faucet is low`); continue; }
+        // Never spend what the arena's bots need, counting bots seated but not funded yet (read just now).
+        const promised = this.store.live().filter((b) => b.status === "seating").reduce((sum, b) => sum + BigInt(b.deposit) + this.cfg.feeMargin, 0n);
+        if (await this.chain.balance(this.chain.faucet) < promised + r.cfg.min_buy_in + this.cfg.feeMargin + c.reserve) { this.log(`${table.slice(0, 8)}… no companion bot: the bots faucet is low`); continue; }
         await this.seat(table, [plan.freeSeat], COMPANION, { deposit: r.cfg.min_buy_in, names: COMPANION_STYLES });
       }
     } catch (e) { this.log(`companion: ${errorWords(e)}`); }
@@ -212,7 +214,7 @@ export class House {
 
   private memOf(id: string) {
     let m = this.mem.get(id);
-    if (!m) { m = { saltFor: null, cards: null, blind: { handNo: -1n, n: 0 }, nextAt: 0, leaveAt: 0, cashAt: 0, fundedAt: 0, seed: (parseInt(id.slice(4, 10), 36) % 9973) / 9973 }; this.mem.set(id, m); }
+    if (!m) { m = { saltFor: null, cards: null, blind: { handNo: -1n, n: 0 }, nextAt: 0, leaveAt: 0, cashAt: 0, fundedAt: 0 }; this.mem.set(id, m); }
     return m;
   }
   private async conn(b: BotRow) {
@@ -220,7 +222,8 @@ export class House {
     if (!c) { c = await this.chain.login(this.store.keys(b.bot_id).session); this.conns.set(b.bot_id, c); }
     return c;
   }
-  private rnd(id: string) { const m = this.memOf(id); m.seed = (m.seed * 9301 + 0.49297) % 1; return m.seed; }
+  /** Unpredictable: a bot's wallet and id are public, so its bluffs must not follow from them. */
+  private rnd() { return randomInt(2 ** 32) / 2 ** 32; }
 
   private async step(b: BotRow, rt: TableRuntime | null) {
     const config = new PublicKey(b.table_config);
@@ -269,10 +272,10 @@ export class House {
         const h = await this.chain.readSeatHand(await this.conn(b), config, b.seat);
         if (h?.dealt && h.handNo === rt.hand_no) m.cards = { handNo: h.handNo, cards: h.cards };
       }
-      const d = botDecide(STYLES.find((s) => s.name === b.name) ?? STYLES[3], { rt, seat: b.seat, cards: m.cards?.handNo === rt.hand_no ? m.cards.cards : null, blindBets: m.blind.n, rnd: this.rnd(b.bot_id) });
+      const d = botDecide(STYLES.find((s) => s.name === b.name) ?? STYLES[3], { rt, seat: b.seat, cards: m.cards?.handNo === rt.hand_no ? m.cards.cards : null, blindBets: m.blind.n, rnd: this.rnd() });
       if (!d) { m.nextAt = 0; return; }
       // Think like a person (2–6 s), well inside the turn timer.
-      if (!m.nextAt) { const [lo, hi] = this.cfg.thinkMs; m.nextAt = Date.now() + lo + this.rnd(b.bot_id) * (hi - lo); return; }
+      if (!m.nextAt) { const [lo, hi] = this.cfg.thinkMs; m.nextAt = Date.now() + lo + this.rnd() * (hi - lo); return; }
       if (Date.now() < m.nextAt) return;
       m.nextAt = 0;
       const plan = planMove(rt, b.seat, d.move, d.size);

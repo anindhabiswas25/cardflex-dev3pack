@@ -109,7 +109,8 @@ export function BoardTable(p: Props) {
   const cardsOut = !!rt && IN_PLAY.includes(rt.phase);
   const dealOrder = rt ? rt.dealing_order.slice(0, rt.dealing_count) : [];
   const dealDelay = (seat: number, k: number) => DEAL_LEAD_MS + (k * Math.max(1, dealOrder.length) + Math.max(0, dealOrder.indexOf(seat))) * DEAL_STEP_MS;
-  const handKey = String(rt?.hand_no ?? "");
+  // Between hands the finished hand's cards stay out, but hand_no already moved on: keep their key, or they'd be dealt again.
+  const handKey = String((!cardsOut && t.result ? t.result.handNo : rt?.hand_no) ?? "");
   const resultHere = !!t.result && !!rt && (t.result.handNo === rt.hand_no || rt.phase === PHASE.IDLE);
   const winners = resultHere ? t.result!.winners : [];
   const iWon = t.mySeat !== null && winners.includes(t.mySeat);

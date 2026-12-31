@@ -566,6 +566,12 @@ test("companion: never spends the arena bots' reserve, and never touches an aren
   a.chain.balances.set(a.chain.faucet.toBase58(), 210_000_000n);
   await a.person(0); await a.step();
   assert.equal(a.house.store.live().length, 0);
+  // Money promised to a bot that isn't funded yet counts as spent.
+  const p = companionSetup();
+  p.chain.balances.set(p.chain.faucet.toBase58(), 270_000_000n); // one companion fits (40M + 10M + 200M), not beside an arena bot's 110M
+  await p.house.seat(Keypair.generate().publicKey.toBase58(), [2], "w_1");
+  await p.person(0); await p.house.companionTick();
+  assert.equal(p.house.companions().bots.length, 0);
   const b = companionSetup();
   await b.house.seat(b.table, [2], "w_1");
   await b.step(); await b.step();
