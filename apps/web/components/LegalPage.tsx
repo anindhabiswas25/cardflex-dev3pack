@@ -5,14 +5,14 @@ import { TopBar } from "./TopBar";
 export const LEGAL_UPDATED = "29 November 2026";
 export const CONTACT_URL = "https://github.com/anindhabiswas25/cardflex-dev3pack/issues";
 
-export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
+export function LegalPage({ title, updated = LEGAL_UPDATED, children }: { title: string; updated?: string; children: React.ReactNode }) {
   return (
     <>
       <TopBar />
       <main className="lg">
         <article className="lg-card">
           <h1>{title}</h1>
-          <p className="lg-updated">Last updated {LEGAL_UPDATED}</p>
+          <p className="lg-updated">Last updated {updated}</p>
           {children}
         </article>
       </main>

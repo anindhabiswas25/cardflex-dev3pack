@@ -1,11 +1,18 @@
 // Read-only HTTP API (CF-018). JSON only; amounts are lamport strings.
 import { createServer, type Server } from "node:http";
 import type { Store } from "./store.ts";
+import { PublicKey } from "@solana/web3.js";
 import type { AgentRecords } from "./agents.ts";
+import type { PlayerBoard } from "./board.ts";
 
 type Json = Record<string, unknown> | unknown[];
 
-export function apiHandler(store: Store, agents?: AgentRecords) {
+const isWallet = (s: string) => { try { return new PublicKey(s).toBase58() === s; } catch { return false; } };
+const wholeNumber = (s: string | null, fallback: number) => (s !== null && /^\d{1,9}$/.test(s) ? Number(s) : fallback);
+/** These read the player board, which has to be brought up to date first. */
+const usesBoard = (url: URL) => /^\/(leaderboard|players\/[^/]+\/card)\/?$/.test(url.pathname);
+
+export function apiHandler(store: Store, agents?: AgentRecords, board?: PlayerBoard) {
   const tableView = (t: NonNullable<ReturnType<Store["table"]>>) => ({
     config: t.config, authority: t.authority, tableId: t.table_id, maxSeats: t.max_seats,
     status: t.status === 1 ? "active" : t.status === 2 ? "refunded" : "unknown", live: t.live === 1,
@@ -55,6 +62,16 @@ export function apiHandler(store: Store, agents?: AgentRecords) {
         },
       };
     }
+    // CF-114: player ranking (ADR 0009).
+    if (board && p[0] === "leaderboard" && p.length === 1) {
+      const page = board.leaderboard(Math.min(100, Math.max(1, wholeNumber(url.searchParams.get("limit"), 50))), wholeNumber(url.searchParams.get("offset"), 0));
+      return page ? { status: 200, body: page } : { status: 503, body: { error: board.paused! } };
+    }
+    if (board && p[0] === "players" && p.length === 3 && p[2] === "card") {
+      if (!isWallet(p[1])) return { status: 400, body: { error: "not a wallet address" } };
+      const card = board.card(p[1]);
+      return card ? { status: 200, body: card } : { status: 503, body: { error: board.paused! } };
+    }
     // CF-098: Byte agent records (from verified hands; needs CARDFLEX_ARENA_DB).
     if (p[0] === "agents" && agents?.enabled) {
       if (p.length === 1) return { status: 200, body: agents.list() };
@@ -69,9 +86,9 @@ export function apiHandler(store: Store, agents?: AgentRecords) {
   };
 }
 
-export function startServer(store: Store, port: number, host = "127.0.0.1", agents?: AgentRecords): Promise<Server> {
-  const handle = apiHandler(store, agents);
-  const server = createServer((req, res) => {
+export function startServer(store: Store, port: number, host = "127.0.0.1", agents?: AgentRecords, board?: PlayerBoard): Promise<Server> {
+  const handle = apiHandler(store, agents, board);
+  const server = createServer(async (req, res) => {
     // Never let one request crash the process (security review of CF-018):
     // a malformed URL is a 400, any handler error a 500.
     let status = 500, body: Json = { error: "internal error" };
@@ -84,6 +101,7 @@ export function startServer(store: Store, port: number, host = "127.0.0.1", agen
     }
     if (url) {
       try {
+        if (board && usesBoard(url)) await board.ready();
         ({ status, body } = handle(req.method ?? "GET", url));
       } catch (e) {
         console.error("request failed:", req.method, req.url, String((e as Error).message ?? e));

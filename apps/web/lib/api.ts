@@ -30,7 +30,22 @@ export type ApiAgent = {
   sessions: { runId: string; world: string; table: string | null; mode: string | null; hands: number; netBoots: number; placed: number | null; endReason: string | null; endedAt: number | null }[];
 };
 
+/** CF-114: player ranks (docs/adr/0009-player-ranking.md). Times are when a hand was indexed. */
+export type LevelName = "Rookie" | "Bluffer" | "Captain" | "Queen" | "King";
+export type ApiRankRow = { rank: number; wallet: string; points: number; level: LevelName; hands: number; wins: number; winRate: number; lastPlayedAt: number };
+export type ApiLeaderboard = { total: number; updatedAt: number; rows: ApiRankRow[] };
+export type ApiCardHand = { table: string; hand: string; cards: string[]; cardIds: number[]; handRank: string | null; potBoots: number; endReason: string };
+export type ApiCard = {
+  wallet: string; person: boolean; rank: number | null; rankedPlayers: number; handsToRank: number; handsNeeded: number;
+  points: number; level: LevelName; levelAt: number; nextLevel: { name: LevelName; at: number; pointsNeeded: number } | null;
+  countedHands: number; wins: number; winRate: number; verifiedHands: number; verifiedWins: number;
+  bestHand: ApiCardHand | null; biggestPot: ApiCardHand | null; bestBluff: (ApiCardHand & { beat: string[]; beatRank: string; beatIds: number[] }) | null;
+  style: "blind" | "seen" | null; streak: number; firstPlayedAt: number | null; lastPlayedAt: number | null; updatedAt: number;
+};
+
 export const api = {
+  leaderboard: (limit = 50, offset = 0) => get<ApiLeaderboard>(`/leaderboard?limit=${limit}&offset=${offset}`),
+  card: (wallet: string) => get<ApiCard>(`/players/${wallet}/card`),
   player: (wallet: string, limit = 50) => get<ApiPlayer>(`/players/${wallet}?limit=${limit}`),
   tableHands: (config: string, limit = 20) => get<ApiHand[]>(`/tables/${config}/hands?limit=${limit}`),
   /** One arena world's hands (hand numbers from..to), oldest first. */

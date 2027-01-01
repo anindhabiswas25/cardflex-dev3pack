@@ -29,7 +29,10 @@ pnpm web            # http://localhost:3000
 
 Env (all public endpoints, no secrets): `NEXT_PUBLIC_BASE_RPC`,
 `NEXT_PUBLIC_PER_RPC` (default MagicBlock devnet), `NEXT_PUBLIC_API_URL`
-(default `http://127.0.0.1:4000`).
+(default `http://127.0.0.1:4000`), `NEXT_PUBLIC_SITE_URL` (address in link
+previews and share links, default `https://cardflex.live`). Read by the web server at run
+time: `CARDFLEX_API_URL` (optional: where it reaches the API for the player
+pages and share images; default `NEXT_PUBLIC_API_URL`).
 
 ## What each page does
 
@@ -40,6 +43,8 @@ Env (all public endpoints, no secrets): `NEXT_PUBLIC_BASE_RPC`,
 | `/table/<config>` | base layer for everyone; seated players read the LIVE runtime and their own SeatHand in the PER with their session key | buy-in, cash-out, refund claim (wallet); salts, moves, leave (session key, no pop-ups); resume seat = `rotate_session` (wallet, in PER) |
 | `/verify/<config>/<hand>` | hand record from the API, else the table's public hand log | — (runs `cf-verify` as WASM in the browser) |
 | `/dashboard` | the wallet's seat ledgers on every table (base layer), history from the API | cash-out, refund claim |
+| `/leaderboard` | ranks from the API (`/leaderboard`, `/players/<wallet>/card`; rules: ADR 0009) | — |
+| `/player/<wallet>` | public rank card, stats and verified hands from the API; `share.png` (1200x630 link preview) and `card.png` (download) are drawn on the server | — |
 
 - **Wallets:** any Wallet Standard wallet (Phantom, Solflare, Backpack, …,
   set to Devnet), discovered without extra packages (`lib/wallet.tsx`), and a
@@ -85,6 +90,16 @@ dependencies). With the stack running and funded Devnet keypairs
 E2E_KEYS=~/cf-e2e-keys TABLE=<config> pnpm --filter @card-flex/web e2e:2p   # or e2e:3p, e2e:wallet
 ```
 
-Each run needs ~0.025 devnet SOL per player (buy-in at the minimum + seat
+`e2e:rank` (dashboard, leaderboard, player pages, share images) needs no wallet
+and no Devnet: it starts its own API on port 4114 over made-up hands in a
+temporary database. Build the app for that API first:
+
+```bash
+NEXT_PUBLIC_API_URL=http://127.0.0.1:4114 pnpm --filter @card-flex/web build
+pnpm --filter @card-flex/web start    # another terminal, then:
+pnpm --filter @card-flex/web e2e:rank # WEB=<url> if not on :3000, SHOTS=<dir> saves pictures
+```
+
+The wallet tests: each run needs ~0.025 devnet SOL per player (buy-in at the minimum + seat
 ledger rent) and cashes out at the end. Screenshots go to `E2E_OUT`
 (default: the keys folder).

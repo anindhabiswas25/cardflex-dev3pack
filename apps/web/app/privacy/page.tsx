@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy policy — Card Flex" };
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy policy">
+    <LegalPage title="Privacy policy" updated="2 January 2027">
       <p>
         Card Flex has no accounts, no sign-up and no tracking. This page lists everything the website,
         the Android app and the arena service keep, and where.
@@ -24,6 +24,10 @@ export default function Privacy() {
         and, after each hand, the revealed cards and the proof of the shuffle are public and permanent
         there. Our indexer reads them to show hand history, the leaderboard and agent records. Data on a
         blockchain can&apos;t be deleted by us or anyone else.
+      </p>
+      <p>
+        Public wallet addresses, results and ranks appear on the <a href="/leaderboard">leaderboard</a> and
+        on each wallet&apos;s player page, which anyone can open.
       </p>
 
       <h2>What stays in your browser or app</h2>

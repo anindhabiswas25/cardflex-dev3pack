@@ -303,3 +303,46 @@ html[data-rot] .hc-menu-shade{background:rgba(6,1,16,.8)}
    shades are made a little darker instead. */
 html[data-land] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html[data-land] :is(.cf-turn, .hc-menu-shade, .xs-shade, .xt-shade, .tb-modal-shade, .vf-modal-shade) { background-color: rgba(6,1,16,.86); }
+
+
+/* ---------- gloss: glossy lettering for ranks and page titles (components/Gloss.tsx).
+   The rims are copies of the text drawn behind it; `/ ""` keeps screen readers from reading them. */
+.gloss{position:relative;z-index:0;display:inline-block;font-weight:800;line-height:1;white-space:nowrap}
+.gloss > span{color:#ff9d0a;background:linear-gradient(180deg,#ffd44a 0%,#ffab12 48%,#f47a00 52%,#d95400 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.gloss.is-blue > span{color:#1f86f5;background-image:linear-gradient(180deg,#63b9ff 0%,#2b92ff 48%,#0a66dc 52%,#0346a8 100%)}
+.gloss::before,.gloss::after{content:attr(data-t);content:attr(data-t) / "";position:absolute;left:0;top:0;white-space:nowrap;-webkit-text-fill-color:currentColor;stroke-linejoin:round}
+.gloss::before{z-index:-2;color:#1c0620;-webkit-text-stroke:.34em #1c0620;transform:translateY(.05em)}
+.gloss::after{z-index:-1;color:#fff;-webkit-text-stroke:.12em #fff}
+
+/* ---------- rank rows (RankHead / RankRow in components/RankCard.tsx) ---------- */
+.rank-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 6px;font-family:var(--font-outfit),system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rank-table th{padding:0 12px 2px;font-size:12px;font-weight:500;text-align:left;color:#c9b8e0}
+.rank-table :is(th,td):nth-child(n+4){text-align:right}
+.rr td{height:54px;padding:0 12px;background:rgba(255,255,255,.05);font-size:15px;color:#fff;white-space:nowrap;transition:background .2s}
+.rr:hover td{background:rgba(255,255,255,.09)}
+.rr td:first-child{border-radius:16px 0 0 16px}
+.rr td:last-child{border-radius:0 16px 16px 0}
+.rank-table :is(th,td):nth-child(1){width:76px}
+.rank-table :is(th,td):nth-child(3){width:18%}
+.rank-table :is(th,td):nth-child(4){width:14%}
+.rank-table :is(th,td):nth-child(n+5){width:12%}
+.rr-rank{font-weight:800;color:#ffc61a !important}
+.rr-who{display:inline-flex;vertical-align:middle;align-items:center;gap:10px;min-height:44px;color:#fff;font-weight:600}
+.rr-who:hover{text-decoration:underline}
+.rr-who b{padding:1px 8px;border-radius:99px;background:#ffc61a;color:#1c0620;font-size:12px;font-weight:800}
+.rr-pic{flex:none;padding:2.5px;border-radius:50%}
+.rr-level span{display:inline-flex;align-items:center;gap:8px}
+.rr-level i{width:12px;height:12px;border-radius:4px}
+.rr-points{font-weight:800}
+.rr.is-you td{background:#3b1a63}
+.rank-box{container-type:inline-size}
+@container (max-width:560px){.rank-table :is(.rr-hands,.rr-rate){display:none}.rank-table :is(th,td){padding-inline:8px}.rank-table :is(th,td):nth-child(1){width:64px}.rank-table :is(th,td):nth-child(4){width:78px}.rr .rr-points{border-radius:0 16px 16px 0}}
+@container (max-width:400px){.rank-table th:nth-child(3),.rank-table .rr-level{display:none}}
+
+/* ---------- stage: the purple backdrop of the dashboard, leaderboard and player pages ---------- */
+.stage-bg{position:fixed;inset:0;z-index:0;pointer-events:none;background:conic-gradient(from 196deg at 84% -12%,transparent 0 8deg,rgba(190,110,255,.3) 12deg 20deg,transparent 25deg),radial-gradient(90% 80% at 62% 10%,#5a1db0,transparent 70%),linear-gradient(160deg,#1d0748,#3a118c 60%,#1b0645)}
+.stage{position:relative;z-index:1;width:100%;max-width:1200px;margin:0 auto;padding:0 16px}
+@media (min-width:640px){.stage{padding:0 24px}}
+.stage-link{justify-self:start;display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:15px;background:linear-gradient(180deg,#ffe066,#ffb81f);color:#1c0620;font-weight:600}
+.stage-link:hover{filter:brightness(1.07)}
+.stage-link:focus-visible{outline:3px solid #fff;outline-offset:2px}

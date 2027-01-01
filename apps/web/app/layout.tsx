@@ -9,7 +9,7 @@ import { RotatedScroll } from "@/components/RotatedScroll";
 import { ORIENT_SCRIPT } from "@/lib/viewport";
 import "./globals.css";
 
-const outfit = Outfit({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--font-outfit" });
+const outfit = Outfit({ subsets: ["latin"], weight: ["300", "400", "500", "600", "800"], variable: "--font-outfit" });
 
 export const metadata: Metadata = {
   title: "Card Flex — Fortune Favours the Bold",

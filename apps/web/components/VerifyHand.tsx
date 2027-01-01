@@ -3,6 +3,7 @@
 // (Rust compiled to WASM). The record comes from the indexer API, or straight
 // from the table's public hand log on Solana (latest hand), or is pasted.
 // Styled like the landing page (dark stage, gold accents, the card art).
+import { playerPath } from "@/lib/rank";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PublicKey } from "@solana/web3.js";
@@ -242,7 +243,7 @@ export function VerifyHand({ table, hand }: { table?: string; hand?: string }) {
                     </div>
                     <b>{CATEGORY_LABEL[rules.categoryOf(cards)]}</b>
                     <span>
-                      Seat {seat + 1} · {short(rec.seats[k].wallet)}
+                      Seat {seat + 1} · <Link href={playerPath(rec.seats[k].wallet)} style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>{short(rec.seats[k].wallet)}</Link>
                     </span>
                     {won && <em>+<Sol /> {sol(payout)}</em>}
                   </div>

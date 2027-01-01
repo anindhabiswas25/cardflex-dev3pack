@@ -7,7 +7,8 @@ export default function DashboardPage() {
   return (
     <>
       <TopBar />
-      <main className="mx-auto w-full max-w-6xl px-4 pb-4 sm:px-6">
+      <div className="stage-bg" aria-hidden />
+      <main className="stage">
         <Dashboard />
       </main>
     </>

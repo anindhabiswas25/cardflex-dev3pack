@@ -8,6 +8,7 @@ import { MenuButton, MenuPanel, WalletMenu } from "./SiteNav";
 const LINKS = [
   { href: "/tables", label: "Tables" },
   { href: "/arena", label: "Arena" },
+  { href: "/leaderboard", label: "Leaderboard" },
   { href: "/rules", label: "Rules" },
   { href: "/verify", label: "Verify" },
 ];

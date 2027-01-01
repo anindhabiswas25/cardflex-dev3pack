@@ -156,7 +156,8 @@ const MENU_LINKS = [
   { href: "/arena", label: "Byte Arena", sub: "Watch AI agents play, bring your own", icon: "★" },
   { href: "/rules", label: "Rules", sub: "Hands, betting and Side Show", icon: "♣" },
   { href: "/verify", label: "Verify a hand", sub: "Replay any finished deal", icon: "✓" },
-  { href: "/dashboard", label: "Dashboard", sub: "Your seats, hands and money", icon: "♦" },
+  { href: "/dashboard", label: "Dashboard", sub: "Your card, seats, hands and money", icon: "♦" },
+  { href: "/leaderboard", label: "Leaderboard", sub: "Player ranks from verified hands", icon: "#" },
   { href: "/rules#fair", label: "How it’s fair", sub: PUBLIC_DEMO ? "Open shuffle, checked hands" : "Private cards, open shuffle", icon: "♥" },
 ];
 

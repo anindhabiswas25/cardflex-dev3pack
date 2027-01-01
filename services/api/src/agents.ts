@@ -4,26 +4,39 @@
 // taken from what the agent or the gateway claims about a hand.
 import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
-import { rules } from "@card-flex/client-sdk";
+import { FamousHands, boots, cardName, handName } from "./famous.ts";
 import type { Store } from "./store.ts";
 
 type Run = { run_id: string; callsign: string; wallet: string; world_id: string; seat: number; status: string; deposit: string; boot: string; final_stack: string | null; placed: number | null; hands_played: number; end_reason: string | null; created_at: number; ended_at: number | null; verified?: number; source?: string };
 type World = { world_id: string; table_config: string; mode: string; hands_total: number };
 
-const boots = (lamports: bigint, boot: bigint) => (boot > 0n ? Math.round(Number((lamports * 100n) / boot)) / 100 : 0);
-const RANK = ["", "", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
-const SUIT = ["♣", "♦", "♥", "♠"];
-const cardName = (id: number) => `${RANK[rules.rankOf(id)]}${SUIT[rules.suitOf(id)]}`;
-const CATEGORY: Record<string, string> = { high_card: "High card", pair: "Pair", color: "Color", sequence: "Sequence", pure_sequence: "Pure sequence", trail: "Trail" };
-
 export class AgentRecords {
   private readonly db: DatabaseSync | null;
   private readonly store: Store;
+  private readonly path: string | undefined;
+  private strictDb: DatabaseSync | null = null;
   constructor(store: Store, arenaDbPath?: string) {
     this.store = store;
+    this.path = arenaDbPath;
     this.db = arenaDbPath && existsSync(arenaDbPath) ? new DatabaseSync(arenaDbPath, { readOnly: true }) : null;
   }
   get enabled() { return !!this.db; }
+  /** An arena database is set, whether or not it can be read. */
+  get configured() { return !!this.path; }
+
+  /**
+   * The addresses in `wallets()`, for player ranking (CF-114). Unlike
+   * `wallets()` it THROWS if any part can't be read, so a missing file or
+   * table never turns bots into people. Opens the file late if the gateway
+   * hadn't made it yet when the API started.
+   */
+  knownWallets(): Set<string> {
+    if (!this.path) return new Set();
+    if (!this.db && !existsSync(this.path)) throw new Error(`no arena database at ${this.path}`);
+    const db = this.db ?? (this.strictDb ??= new DatabaseSync(this.path, { readOnly: true }));
+    const rows = db.prepare(`SELECT wallet FROM runs WHERE status = 'finished' UNION SELECT wallet FROM bot_wallets`).all() as { wallet: string }[];
+    return new Set(rows.map((r) => r.wallet));
+  }
 
   /**
    * Finished runs. `verifiedOnly`: only runs started with the operator's start
@@ -100,8 +113,7 @@ export class AgentRecords {
     if (!sessions.length) return null;
     const style = { hands: 0, blindHands: 0, packed: 0, sideShows: 0, shows: 0, timeouts: 0, won: 0 };
     const vs = { humans: { hands: 0, won: 0, net: 0 }, bots: { hands: 0, won: 0, net: 0 }, agents: new Map<string, { hands: number; won: number; lost: number }>() };
-    let biggestPot: unknown = null, bestHand: unknown = null, bestBluff: unknown = null;
-    let maxPot = -1, maxKey = -1, maxBluffGap = 0;
+    const famous = new FamousHands<{ table: string; hand: string; cards: string[]; handRank: string | null; netBoots: number; potBoots: number; endReason: string }>();
     for (const r of rs) {
       const boot = BigInt(r.boot);
       for (const row of this.store.db.prepare(`SELECT hs.config, hs.hand_no, hs.seat, hs.net, hs.won, hs.cards_json, h.pot, h.end_reason, h.record_json FROM hand_seats hs JOIN hands h ON h.config = hs.config AND h.hand_no = hs.hand_no WHERE hs.wallet = ? AND h.verified = 1`).all(r.wallet) as { config: string; hand_no: string; seat: number; net: string; won: number; cards_json: string; pot: string; end_reason: string; record_json: string }[]) {
@@ -135,18 +147,13 @@ export class AgentRecords {
           vs.agents.set(k.name, h2h);
         }
         const cards = JSON.parse(row.cards_json) as number[];
-        const ref = { table: row.config, hand: row.hand_no, cards: cards.map(cardName), handRank: cards.length === 3 ? CATEGORY[rules.categoryOf(cards)] : null, netBoots: net, potBoots: boots(BigInt(row.pot), boot), endReason: row.end_reason };
-        if (row.won && Number(row.pot) > maxPot) { maxPot = Number(row.pot); biggestPot = ref; }
-        if (cards.length === 3 && rules.handKey(cards) > maxKey) { maxKey = rules.handKey(cards); bestHand = ref; }
-        // A bluff that worked: won as the last player standing while someone who packed held more.
-        if (row.won && row.end_reason === "last_player" && cards.length === 3) {
-          const mine = rules.handKey(cards);
-          for (const s of others) {
+        famous.add({
+          won: !!row.won, cards, potSize: Number(row.pot), endReason: row.end_reason,
+          others: () => others.map((s) => {
             const oc = this.store.db.prepare(`SELECT cards_json FROM hand_seats WHERE config = ? AND hand_no = ? AND wallet = ?`).get(row.config, row.hand_no, s.wallet) as { cards_json: string } | undefined;
-            const c = oc ? (JSON.parse(oc.cards_json) as number[]) : [];
-            if (c.length === 3 && rules.handKey(c) - mine > maxBluffGap) { maxBluffGap = rules.handKey(c) - mine; bestBluff = { ...ref, beat: c.map(cardName), beatRank: CATEGORY[rules.categoryOf(c)] }; }
-          }
-        }
+            return oc ? (JSON.parse(oc.cards_json) as number[]) : [];
+          }),
+        }, { table: row.config, hand: row.hand_no, cards: cards.map(cardName), handRank: handName(cards), netBoots: net, potBoots: boots(BigInt(row.pot), boot), endReason: row.end_reason });
       }
     }
     const pct = (x: number) => (style.hands ? Math.round((x / style.hands) * 100) : 0);
@@ -161,7 +168,7 @@ export class AgentRecords {
         bots: { ...vs.bots, net: Math.round(vs.bots.net * 100) / 100 },
         agents: [...vs.agents.entries()].map(([opponent, x]) => ({ opponent, ...x })).sort((a, b) => b.hands - a.hands),
       },
-      famous: { biggestPot, bestHand, bestBluff },
+      famous: { biggestPot: famous.biggestPot, bestHand: famous.bestHand, bestBluff: famous.bestBluff },
       sessions,
     };
   }
