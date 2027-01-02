@@ -123,7 +123,9 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
-- 2027-01-02 — CF-115 follow-ups (pushed, not deployed yet): "See cards" is sent again when another player's move lands
+- 2027-01-02 — CF-115, card art (live): the bottom number and suit are upright on all 52 cards (a 9 read as a 6), and the
+  four 7s, the 8 of hearts and the four 10s have the right number of symbols (they had 6, 7 and 8).
+- 2027-01-02 — CF-115 follow-ups (See cards live on cardflex.live since 2027-01-02; the profile fix is pushed, not deployed yet): "See cards" is sent again when another player's move lands
   first (it was refused with `StaleAction`; `apps/web/lib/see.ts`, bets are never re-sent); `POST /profiles` answers 503
   while the list of bots and agents can't be read, so nobody can take their names.
 - 2027-01-02 — CF-115, live on cardflex.live with CF-114 (web + API only: new `deploy-dev3pack.sh --site-only`, so the
