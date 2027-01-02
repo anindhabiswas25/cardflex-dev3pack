@@ -30,12 +30,17 @@ export class AgentRecords {
    * table never turns bots into people. Opens the file late if the gateway
    * hadn't made it yet when the API started.
    */
-  knownWallets(): Set<string> {
-    if (!this.path) return new Set();
+  knownWallets(): Set<string> { return new Set(this.known().map((r) => r.wallet)); }
+
+  /** The same wallets with their names, for player profiles (CF-115). Throws like `knownWallets()`. */
+  known(): { wallet: string; name: string }[] {
+    if (!this.path) return [];
     if (!this.db && !existsSync(this.path)) throw new Error(`no arena database at ${this.path}`);
     const db = this.db ?? (this.strictDb ??= new DatabaseSync(this.path, { readOnly: true }));
-    const rows = db.prepare(`SELECT wallet FROM runs WHERE status = 'finished' UNION SELECT wallet FROM bot_wallets`).all() as { wallet: string }[];
-    return new Set(rows.map((r) => r.wallet));
+    // An unverified run never carries the callsign it typed (older databases have no such column: none is verified).
+    const verified = db.prepare(`SELECT 1 FROM pragma_table_info('runs') WHERE name = 'verified'`).get() ? "verified = 1" : "0";
+    return db.prepare(`SELECT wallet, CASE WHEN ${verified} THEN callsign ELSE 'unverified agent' END AS name FROM runs WHERE status = 'finished'
+      UNION SELECT wallet, name FROM bot_wallets`).all() as { wallet: string; name: string }[];
   }
 
   /**

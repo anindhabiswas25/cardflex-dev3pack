@@ -117,7 +117,14 @@ export function startServer(store: Store, port: number, host = "127.0.0.1", agen
   const savesProfile = async (req: IncomingMessage): Promise<{ status: number; body: Json }> => {
     if (!limit.allow(callerOf(req))) return { status: 429, body: { error: "Too many tries. Wait a minute." } };
     const body = await readJson(req);
-    return body === null ? { status: 400, body: { error: "That request can't be read." } } : profiles!.save(body, agents?.enabled ? agents.wallets() : []);
+    if (body === null) return { status: 400, body: { error: "That request can't be read." } };
+    // Without the list of bots and agents, anyone could take their names: save nothing until it can be read.
+    let bots: { wallet: string; name: string }[];
+    try { bots = agents?.known() ?? []; } catch (e) {
+      console.error("profile not saved: the list of bots can't be read:", String((e as Error).message ?? e));
+      return { status: 503, body: { error: "Profiles can't be saved right now. Try again later." } };
+    }
+    return profiles!.save(body, bots);
   };
   const server = createServer(async (req, res) => {
     // Never let one request crash the process (security review of CF-018):

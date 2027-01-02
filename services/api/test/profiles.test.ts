@@ -3,8 +3,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { PublicKey } from "@solana/web3.js";
+import { AgentRecords } from "../src/agents.ts";
 import { NAME_EVERY_MS, NAME_HOLD_MS, Profiles, SaveLimit, nameProblem, profileMessage, type Look } from "../src/profiles.ts";
 import { startServer } from "../src/server.ts";
 import { Store } from "../src/store.ts";
@@ -83,4 +85,23 @@ test("HTTP: save, look up, limits; the rest stays read-only", async () => {
   } finally { server.close(); server.closeAllConnections(); }
   const l = new SaveLimit(1);
   assert.deepEqual([l.allow("a", 0), l.allow("a", 1), l.allow("a", 60_000)], [true, false, true]);
+});
+
+test("HTTP: nothing is saved while the list of bots and agents can't be read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cf-prof-")), file = join(dir, "arena.db"), store = new Store(), profiles = new Profiles(":memory:");
+  const server = await startServer(store, 0, "127.0.0.1", new AgentRecords(store, file), undefined, profiles), bot = player(), a = player(), b = player();
+  const post = async (body: unknown) => (await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/profiles`, { method: "POST", body: JSON.stringify(body) })).status;
+  try {
+    assert.equal(await post(a.signed({ name: "Nova" }, Date.now())), 503); // no file
+    const db = new DatabaseSync(file);
+    db.exec("CREATE TABLE runs (wallet TEXT, callsign TEXT, status TEXT, verified INTEGER)");
+    assert.equal(await post(a.signed({ name: "Nova" }, Date.now())), 503); // no bot table yet
+    assert.equal(profiles.get(a.wallet), null);
+    db.exec("CREATE TABLE bot_wallets (wallet TEXT, name TEXT)");
+    db.prepare("INSERT INTO runs VALUES ('x', 'Nova', 'finished', 1), ('y', 'Riya', 'finished', 0)").run();
+    db.prepare("INSERT INTO bot_wallets VALUES (?, 'Zed')").run(bot.wallet);
+    assert.equal(await post(a.signed({ name: "Nova" }, Date.now())), 400); // an agent's name
+    assert.equal(await post(bot.signed({ avatar: 1 }, Date.now())), 403);
+    assert.equal(await post(b.signed({ name: "Riya" }, Date.now())), 200); // typed by an unverified run: free
+  } finally { server.close(); server.closeAllConnections(); }
 });
