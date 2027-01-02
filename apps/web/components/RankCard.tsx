@@ -6,10 +6,10 @@
 // em, so `--rc-w` (its width) scales all of it.
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import type { ApiCardHand, LevelName } from "@/lib/api";
+import type { ApiCardHand, ApiProfile, LevelName } from "@/lib/api";
 import { cardArt } from "@/lib/cards";
 import { short } from "@/lib/format";
-import { characterOf, count, frameOf, percent, playerPath } from "@/lib/rank";
+import { characterOf, count, frameOf, percent, periodText, playerPath, type Period } from "@/lib/rank";
 import { Avatar } from "./Avatar";
 import { Gloss } from "./Gloss";
 
@@ -17,8 +17,13 @@ export type RankCardData = {
   wallet: string; rank: number | null; points: number; level: LevelName;
   /** Counted hands and the win rate over them (ADR 0009). */
   hands: number; winRate: number;
-  bestHand?: ApiCardHand | null;
+  /** Large card only: whose rank it is among how many, and the best hand. */
+  period?: Period; moved?: number | null;
+  best?: ApiCardHand | null;
+  profile?: Pick<ApiProfile, "name" | "avatar"> | null;
 };
+/** Long names get smaller letters, so they fit the card. */
+const nameSize = (name: string) => `${Math.min(1.95, 24 / name.length)}em`;
 type Props = { card: RankCardData; size?: "large" | "small"; you?: boolean };
 
 const FRAME_CLASS: Record<LevelName, string> = { Rookie: "wood", Bluffer: "bronze", Captain: "silver", Queen: "gold", King: "royal" };
@@ -49,15 +54,18 @@ function useTilt() {
   return ref;
 }
 
+/** "▲ 3": places gained (or lost) in the last 7 days. */
+export const Moved = ({ by }: { by: number }) => <em className={`rc-moved ${by > 0 ? "is-up" : "is-down"}`}><span aria-hidden>{by > 0 ? "▲" : "▼"} {Math.abs(by)}</span><span className="sr-only">{by > 0 ? "up" : "down"} {Math.abs(by)}</span></em>;
+
 export function RankCard({ card, size = "large", you }: Props) {
   const tilt = useTilt();
-  const c = characterOf(card.wallet), champion = card.rank === 1, hand = card.bestHand;
+  const c = characterOf(card.wallet, card.profile), champion = card.rank === 1, best = card.best, name = card.profile?.name;
   return (
     <article
       ref={tilt}
       className={`rc is-${size} f-${champion ? "champion" : FRAME_CLASS[card.level]}`}
       style={{ "--c1": c.light, "--c2": c.deep } as React.CSSProperties}
-      aria-label={`Rank card of ${short(card.wallet)}`}
+      aria-label={`Rank card of ${name ?? short(card.wallet)}`}
       data-testid="rank-card"
     >
       <div className="rc-tilt">
@@ -66,8 +74,11 @@ export function RankCard({ card, size = "large", you }: Props) {
             <span className="rc-pic"><Avatar name="" index={c.index} size={256} /></span>
           </div>
           <div className="rc-plate">
-            <h3>{card.level}</h3>
-            <p className="rc-who"><span title={card.wallet}>{short(card.wallet)}</span>{you && <b>You</b>}</p>
+            {name ? <h3 className="is-name" style={{ fontSize: nameSize(name) }}>{name}</h3> : <h3>{card.level}</h3>}
+            <p className="rc-who"><span title={card.wallet}>{name && `${card.level} · `}{short(card.wallet)}</span>{you && <b>You</b>}</p>
+            {size === "large" && card.period && (
+              <p className="rc-place">{card.rank ? `#${count(card.rank)} ${periodText(card.period)}` : "No rank yet"}{!!card.moved && <Moved by={card.moved} />}</p>
+            )}
             <dl>
               <div><dt>Points</dt><dd>{count(card.points)}</dd></div>
               <div><dt>Hands</dt><dd>{count(card.hands)}</dd></div>
@@ -75,19 +86,15 @@ export function RankCard({ card, size = "large", you }: Props) {
             </dl>
             {size === "large" && (
               <div className="rc-best">
-                {hand ? (
-                  <>
-                    <span className="rc-cards">{hand.cardIds.map((id, i) => <img key={id} src={cardArt(id)} alt={hand.cards[i]} width={300} height={440} />)}</span>
-                    <span><small>Best hand</small><b>{hand.handRank}</b></span>
-                  </>
-                ) : <span><small>Best hand</small><b>None yet</b></span>}
+                {best && <span className="rc-cards">{best.cardIds.map((id, i) => <img key={id} src={cardArt(id)} alt={best.cards[i]} width={300} height={440} />)}</span>}
+                <span><small>Best hand</small><b>{best?.handRank ?? "None yet"}</b></span>
               </div>
             )}
           </div>
           <i className="rc-shine" aria-hidden />
         </div>
         <span className={`rc-rank ${card.rank ? "" : "is-none"}`}>
-          {card.rank ? <><span className="sr-only">Rank </span><span style={{ fontSize: `${Math.min(1, 3.1 / String(card.rank).length)}em` }}><Gloss>{`#${card.rank}`}</Gloss></span></> : "Unranked"}
+          {card.rank ? <><span className="sr-only">Rank </span><span style={{ fontSize: `${Math.min(1, 2.5 / String(card.rank).length)}em` }}><Gloss>{`#${card.rank}`}</Gloss></span></> : "Unranked"}
         </span>
         {champion && <svg className="rc-crown" viewBox="0 0 64 44" aria-hidden><path d="M6 38 2 10l16 11L32 3l14 18 16-11-4 28Z" fill="#ffc61a" stroke="#1c0620" strokeWidth="4" strokeLinejoin="round" /><circle cx="32" cy="27" r="4.5" fill="#e0245e" stroke="#1c0620" strokeWidth="2" /></svg>}
       </div>
@@ -141,8 +148,8 @@ export function RankRow({ card, you }: { card: RankCardData; you?: boolean }) {
       <td className="rr-rank">{card.rank ? `#${card.rank}` : "–"}</td>
       <td>
         <Link href={playerPath(card.wallet)} className="rr-who">
-          <span className="rr-pic" aria-hidden style={{ background: `linear-gradient(150deg,${f.light},${f.base} 45%,${f.dark})` }}><Avatar name="" index={characterOf(card.wallet).index} size={36} /></span>
-          <span>{short(card.wallet)}</span>
+          <span className="rr-pic" aria-hidden style={{ background: `linear-gradient(150deg,${f.light},${f.base} 45%,${f.dark})` }}><Avatar name="" index={characterOf(card.wallet, card.profile).index} size={36} /></span>
+          <span className="rr-name">{card.profile?.name ?? short(card.wallet)}{card.profile?.name && <small>{short(card.wallet)}</small>}</span>
           {you && <b>You</b>}
         </Link>
       </td>
@@ -180,7 +187,12 @@ const CSS = `
 
 .rc-plate{display:grid;justify-items:center;gap:.35em;padding:.75em .8em .85em;text-align:center}
 .rc h3{font-size:1.95em;font-weight:800;line-height:1;letter-spacing:.01em;text-transform:uppercase}
-.rc-who{display:flex;align-items:center;gap:.45em;color:#ffc61a;font-weight:600;font-size:max(.95em,12px)}
+.rc h3.is-name{text-transform:none;line-height:1.1;white-space:nowrap}
+.rc-place{font-size:max(.85em,11.5px);font-weight:600}
+.rc-moved{margin-left:.5em;font-style:normal;font-weight:800}
+.rc-moved.is-up{color:#6ff0a4}
+.rc-moved.is-down{color:#ff97a4}
+.rc-who{white-space:nowrap;display:flex;align-items:center;gap:.45em;color:#ffc61a;font-weight:600;font-size:max(.95em,12px)}
 .rc-who b,.rr-who b{padding:.1em .55em;border-radius:1em;background:#ffc61a;color:#1c0620;font-size:.78em;font-weight:800}
 .rc dl{display:grid;grid-template-columns:repeat(3,1fr);width:100%;margin-top:.2em}
 .rc dl > div{display:flex;flex-direction:column-reverse;padding:0 .2em}

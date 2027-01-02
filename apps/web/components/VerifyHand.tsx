@@ -3,7 +3,7 @@
 // (Rust compiled to WASM). The record comes from the indexer API, or straight
 // from the table's public hand log on Solana (latest hand), or is pasted.
 // Styled like the landing page (dark stage, gold accents, the card art).
-import { playerPath } from "@/lib/rank";
+import { PlayerName } from "./PlayerName";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PublicKey } from "@solana/web3.js";
@@ -124,15 +124,9 @@ export function VerifyHand({ table, hand }: { table?: string; hand?: string }) {
       {/* ---------- lookup form ---------- */}
       {!table && (
         <section className="vf-panel">
+          {/* The forms open over the hand list, so the card never changes size. */}
+          <div className={`vf-body ${showForm || showPaste ? "is-form" : ""}`}>
           <HandPicker />
-          <div className="vf-toggles">
-            <button type="button" className="vf-toggle" onClick={() => { setShowForm((v) => !v); setShowPaste(false); }} aria-expanded={showForm}>
-              {showForm ? "−" : "+"} Enter a table and hand number
-            </button>
-            <button type="button" className="vf-toggle" onClick={() => { setShowPaste((v) => !v); setShowForm(false); }} aria-expanded={showPaste} data-testid="paste-toggle">
-              {showPaste ? "−" : "+"} Paste a hand record
-            </button>
-          </div>
           {showForm && (
           <form
             className="vf-form"
@@ -168,6 +162,15 @@ export function VerifyHand({ table, hand }: { table?: string; hand?: string }) {
               </div>
             </div>
           )}
+          </div>
+          <div className="vf-toggles">
+            <button type="button" className="vf-toggle" onClick={() => { setShowForm((v) => !v); setShowPaste(false); }} aria-expanded={showForm}>
+              {showForm ? "← Back to the hands" : "+ Enter a table and hand number"}
+            </button>
+            <button type="button" className="vf-toggle" onClick={() => { setShowPaste((v) => !v); setShowForm(false); }} aria-expanded={showPaste} data-testid="paste-toggle">
+              {showPaste ? "← Back to the hands" : "+ Paste a hand record"}
+            </button>
+          </div>
         </section>
       )}
 
@@ -243,7 +246,7 @@ export function VerifyHand({ table, hand }: { table?: string; hand?: string }) {
                     </div>
                     <b>{CATEGORY_LABEL[rules.categoryOf(cards)]}</b>
                     <span>
-                      Seat {seat + 1} · <Link href={playerPath(rec.seats[k].wallet)} style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>{short(rec.seats[k].wallet)}</Link>
+                      Seat {seat + 1} · <PlayerName wallet={rec.seats[k].wallet} both />
                     </span>
                     {won && <em>+<Sol /> {sol(payout)}</em>}
                   </div>
@@ -341,7 +344,7 @@ function HandPicker() {
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(5);
   useEffect(() => {
-    const fit = () => setPerPage(isLand() ? 4 : viewW() < 1000 ? 3 : viewH() < 800 ? 4 : 5);
+    const fit = () => setPerPage(isLand() ? 4 : viewW() < 1000 ? 3 : viewH() < 760 ? 3 : viewH() < 860 ? 4 : 5);
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
@@ -358,6 +361,7 @@ function HandPicker() {
     load.then((r) => { if (!off) setRows(r); });
     return () => { off = true; };
   }, [active, me]);
+  const shown = rows?.slice(page * perPage, (page + 1) * perPage) ?? [];
   return (
     <div className="vf-pick" data-testid="hand-picker">
       <div className="vf-tabs" role="tablist">
@@ -367,38 +371,42 @@ function HandPicker() {
           </button>
         ))}
       </div>
-      {rows === undefined && <p className="vf-pick-note">Loading hands…</p>}
-      {rows === null && <p className="vf-pick-note">The hand list comes from our indexer, which isn&apos;t reachable right now. Enter a table and hand below, or paste a record you saved.</p>}
-      {rows && !rows.length && <p className="vf-pick-note">{active === "me" ? "No hands played with this wallet yet." : "No hands at this table yet."}</p>}
-      {rows && rows.length > 0 && (
-        <ul className="vf-pick-list">
-          {rows.slice(page * perPage, (page + 1) * perPage).map((h) => (
-            <li key={`${h.table}-${h.handNo}`}>
-              <Link href={`/verify/${h.table}/${h.handNo}`} data-testid="pick-hand">
-                <b>Hand #{h.handNo}</b>
-                <span>
-                  {metaFor(h.table).name} · {reason(h.endReason)} · <Sol /> {h.note}
-                  {h.wallets.some((w) => agents.has(w)) && <> · <i className="vf-ai">with {h.wallets.map((w) => agents.get(w)).find(Boolean)}</i></>}
-                </span>
-                <em>{h.verified ? "✓ verified" : "check"} →</em>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {rows && rows.length > perPage && (
-        <div className="vf-pager">
-          <button type="button" aria-label="Newer hands" disabled={page === 0} onClick={() => setPage(page - 1)} data-testid="pick-prev">
-            ‹
-          </button>
-          <span data-testid="pick-range">
-            {page * perPage + 1}–{Math.min((page + 1) * perPage, rows.length)} of {rows.length}
-          </span>
-          <button type="button" aria-label="Older hands" disabled={(page + 1) * perPage >= rows.length} onClick={() => setPage(page + 1)} data-testid="pick-next">
-            ›
-          </button>
-        </div>
-      )}
+      {/* Always the same size: one box for a note, or empty slots for missing hands. */}
+      <ul className="vf-pick-list">
+        {!rows?.length && (
+          <li className="vf-slot" style={{ gridRow: `span ${perPage}` }}>
+            <p className="vf-pick-note">
+              {rows === undefined ? "Loading hands…"
+                : rows === null ? "The hand list can't be reached right now. Enter a table and hand, or paste a record you saved."
+                : active === "me" ? "No hands played with this wallet yet." : "No hands at this table yet."}
+            </p>
+          </li>
+        )}
+        {shown.map((h) => (
+          <li key={`${h.table}-${h.handNo}`}>
+            <Link href={`/verify/${h.table}/${h.handNo}`} data-testid="pick-hand">
+              <b>Hand #{h.handNo}</b>
+              <span>
+                {metaFor(h.table).name} · {reason(h.endReason)} · <Sol /> {h.note}
+                {h.wallets.some((w) => agents.has(w)) && <> · <i className="vf-ai">with {h.wallets.map((w) => agents.get(w)).find(Boolean)}</i></>}
+              </span>
+              <em>{h.verified ? "✓ verified" : "check"} →</em>
+            </Link>
+          </li>
+        ))}
+        {!!shown.length && Array.from({ length: perPage - shown.length }, (_, i) => <li key={i} className="vf-slot" aria-hidden />)}
+      </ul>
+      <div className="vf-pager">
+        <button type="button" aria-label="Newer hands" disabled={page === 0} onClick={() => setPage(page - 1)} data-testid="pick-prev">
+          ‹
+        </button>
+        <span data-testid="pick-range">
+          {shown.length ? `${page * perPage + 1}–${page * perPage + shown.length} of ${rows!.length}` : "0 hands"}
+        </span>
+        <button type="button" aria-label="Older hands" disabled={(page + 1) * perPage >= (rows?.length ?? 0)} onClick={() => setPage(page + 1)} data-testid="pick-next">
+          ›
+        </button>
+      </div>
     </div>
   );
 }
@@ -473,20 +481,27 @@ const CSS = `
 .vf-tabs button{height:36px;padding:0 15px;border-radius:99px;border:1px solid rgba(255,214,102,.22);background:rgba(255,255,255,.04);color:rgba(233,221,255,.75);font:500 13.5px var(--font-outfit),sans-serif;cursor:pointer}
 .vf-tabs button.is-on{background:#ffe800;border-color:#ffe800;color:#140f11}
 .vf-pick-note{padding:12px 4px;font-size:13.5px;color:rgba(233,221,255,.6)}
-.vf-pick-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.vf-body{display:grid}
+.vf-body > *{grid-area:1/1;min-width:0}
+.vf-body > :is(.vf-form,.vf-paste){align-self:center;margin:0}
+.vf-body.is-form > .vf-pick{visibility:hidden}
+.vf-pick-list{--vr:42px;display:grid;grid-auto-rows:var(--vr);gap:6px;margin:0;padding:0;list-style:none}
+.vf-pick-list a{height:100%}
+.vf-slot{display:grid;place-items:center;border-radius:15px;border:1px dashed rgba(255,255,255,.14);background:rgba(6,2,16,.18);text-align:center}
 .vf-ai{font-style:normal;font-weight:600;color:#5cf09a}
 .vf-pick-list a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:9px 14px;border-radius:15px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);color:#fff !important;transition:border-color .2s,background .2s}
 .vf-pick-list a:hover{border-color:rgba(255,214,102,.45);background:rgba(255,214,102,.06)}
 .vf-pick-list b{font-size:14px;font-weight:600}
 .vf-pick-list span{min-width:0;font-size:12.5px;color:rgba(233,221,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vf-pick-list em{font-style:normal;font-size:12px;font-weight:600;color:#5cf09a}
-@media (max-width:600px){.vf-pick-list a{grid-template-columns:1fr auto;row-gap:2px}.vf-pick-list span{grid-column:1/-1;grid-row:2;white-space:normal}}
+@media (max-width:600px){.vf-pick-list a{grid-template-columns:1fr auto;row-gap:2px}.vf-pick-list{--vr:60px}.vf-pick-list span{grid-column:1/-1;grid-row:2}}
 .vf-pager{display:flex;align-items:center;justify-content:center;gap:14px;font-size:12.5px;color:rgba(233,221,255,.6)}
 .vf-pager button{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,214,102,.4);background:rgba(255,214,102,.06);color:#ffd76a;font:600 18px/1 var(--font-outfit),sans-serif;cursor:pointer;transition:background .2s,opacity .2s}
 .vf-pager button:hover:not(:disabled){background:rgba(255,214,102,.16)}
 .vf-pager button:disabled{opacity:.3;cursor:default}
 .vf-toggles{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:18px}
 .vf-toggles .vf-toggle{margin-top:0}
+@media (max-width:600px){html:not([data-land]) .vf-toggles{display:grid;justify-items:start}}
 .vf-toggles + .vf-form{margin-top:16px;animation:vf-rise .4s cubic-bezier(.2,.8,.2,1) both}
 .vf-paste-row{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
 .vf-file{position:relative;cursor:pointer}
@@ -613,7 +628,7 @@ html[data-land] .vf-pick{gap:7px}
 html[data-land] .vf-tabs{gap:6px}
 html[data-land] .vf-tabs button{height:30px;padding:0 12px;font-size:12px}
 html[data-land] .vf-pick-note{padding:6px 2px;font-size:12px}
-html[data-land] .vf-pick-list{gap:5px}
+html[data-land] .vf-pick-list{--vr:32px;gap:5px}
 html[data-land] .vf-pick-list a{grid-template-columns:auto 1fr auto;row-gap:0;gap:10px;padding:6px 12px;border-radius:12px}
 html[data-land] .vf-pick-list b{font-size:13px}
 html[data-land] .vf-pick-list span{grid-column:auto;grid-row:auto;white-space:nowrap;font-size:11.5px}

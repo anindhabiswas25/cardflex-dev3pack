@@ -5,7 +5,8 @@
 # cfarena-* services. Never touches the live Card Flex site (/opt/cardflex,
 # cardflex-* services). First-time server setup: ops/dev3pack/README.md.
 #
-# Usage: bash scripts/deploy-dev3pack.sh [--web-only|--services-only]
+# Usage: bash scripts/deploy-dev3pack.sh [--web-only|--services-only|--site-only]
+#   --site-only = web app + API; the keeper, arena and bots keep running (no hand is interrupted).
 # Env:   SSH_HOST (cardflex-vps), PUBLIC (https://cardflex.live),
 #        DEV_ENV (~/.config/cardflex/dev/dev.env: program ID + table addresses;
 #        TWA_PACKAGE + TWA_SHA256 for the Android app's assetlinks.json)
@@ -24,7 +25,9 @@ if [[ "$mode" != "--web-only" ]]; then
   mkdir -p "$out/bin" "$out/wasm"
   # The bundles are ESM; some dependencies still use require / __dirname.
   banner='import { createRequire as __cr } from "module"; import { fileURLToPath as __fu } from "url"; import { dirname as __dn } from "path"; const require = __cr(import.meta.url); const __filename = __fu(import.meta.url); const __dirname = __dn(__filename);'
-  for pair in api:services/api/src/main.ts keeper:services/keeper/src/main.ts arena:services/arena/src/main.ts bots:services/arena/src/bots-main.ts; do
+  pairs=(api:services/api/src/main.ts profile-admin:services/api/src/profile-admin.ts)
+  [[ "$mode" == "--site-only" ]] || pairs+=(keeper:services/keeper/src/main.ts arena:services/arena/src/main.ts bots:services/arena/src/bots-main.ts)
+  for pair in "${pairs[@]}"; do
     pnpm -s dlx esbuild@0.25.10 "${pair#*:}" --bundle --platform=node --format=esm --target=node24 \
       --external:bufferutil --external:utf-8-validate --minify --legal-comments=none --log-level=warning \
       "--banner:js=$banner" --outfile="$out/bin/${pair%%:*}.mjs"
@@ -50,12 +53,14 @@ fi
 echo "== upload to $host:/opt/cfarena"
 excl=(); [[ "$mode" == "--web-only" ]] && excl=(--exclude=/bin --exclude=/wasm)
 [[ "$mode" == "--services-only" ]] && excl=(--exclude=/web)
+[[ "$mode" == "--site-only" ]] && excl=(--exclude=/bin/keeper.mjs --exclude=/bin/arena.mjs --exclude=/bin/bots.mjs)
 rsync -az --delete "${excl[@]}" "$out/" "$host:/opt/cfarena/"
 ssh "$host" 'chown -R root:root /opt/cfarena && chmod -R go-w,a+rX /opt/cfarena'
 
 echo "== restart"
 case "$mode" in
   --web-only) svcs="cfarena-web" ;;
+  --site-only) svcs="cfarena-api cfarena-web" ;;
   --services-only) svcs="cfarena-bots cfarena-arena cfarena-keeper cfarena-api" ;;
   *) svcs="cfarena-bots cfarena-arena cfarena-keeper cfarena-api cfarena-web" ;;
 esac

@@ -32,7 +32,8 @@ in the repo) to it, run `bash setup.sh <node version>` as root, get TLS with
 `certbot --nginx -d <host>`, delete the copy, then deploy.
 
 Redeploy: `bash scripts/deploy-dev3pack.sh` (or `--web-only` /
-`--services-only`). Logs: `journalctl -u cfarena-arena -f`.
+`--services-only` / `--site-only`, which is web + API without
+interrupting hands). Logs: `journalctl -u cfarena-arena -f`.
 
 Byte documents for this host:
 `ARENA_START_KEY=… node scripts/byte-document.mjs arena https://dev3pack.200-141-10-27.sslip.io/arena`

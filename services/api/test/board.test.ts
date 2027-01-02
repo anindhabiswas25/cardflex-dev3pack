@@ -49,7 +49,7 @@ test("GET /players/:wallet/card: every number on the card", async () => {
   const { get } = await api(store);
   const { status, body } = await get(`/players/${A}/card`);
   assert.equal(status, 200);
-  const { bestHand, biggestPot, bestBluff, updatedAt, ...rest } = body;
+  const { bestHand, biggestPot, bestBluff, updatedAt, month, ...rest } = body;
   assert.deepEqual(rest, {
     wallet: A, person: true, rank: 1, rankedPlayers: 3, handsToRank: 0, handsNeeded: 1, points: 242, level: "Bluffer", levelAt: 100, nextLevel: { name: "Captain", at: 500, pointsNeeded: 258 },
     countedHands: 22, wins: 22, winRate: 1, verifiedHands: 24, verifiedWins: 23, style: "blind", streak: 3, firstPlayedAt: T0, lastPlayedAt: T0 + 23,
@@ -186,4 +186,34 @@ test("GET /players/:wallet is unchanged, over HTTP too", async () => {
     assert.equal((await fetch(`${at}/leaderboard`)).status, 200);
     assert.equal((await fetch(`${at}/leaderboard`, { method: "POST" })).status, 405);
   } finally { server.close(); }
+});
+
+const day = (d: number, h = 0) => Date.UTC(2027, 2, d, h);
+test("month board: this month's hands only, level from all hands, places gained in a week, points to the next", async () => {
+  const store = new Store();
+  let no = 0, now = day(20);
+  const play = (at: number, wallets: string[], winners: number[]) => seedHand(store, { no: no++, at, wallets, winners });
+  for (let i = 0; i < 12; i++) play(Date.UTC(2027, 1, 10 + i), [D, C], [0]); // February: D has 132 points
+  play(day(2), [A, B], [0]); // A 11, B 1
+  for (let i = 0; i < 2; i++) play(day(18, i), [B, D], [0]); // B 23, D 2
+  const board = new PlayerBoard(store, undefined, 0, { now: () => now });
+  await logged(() => board.refresh());
+  assert.deepEqual(board.leaderboard(9, 0, "month")!.rows.map((r) => [r.rank, r.wallet, r.points, r.level]), [[1, B, 23, "Rookie"], [2, A, 11, "Rookie"], [3, D, 2, "Bluffer"]]);
+  assert.equal(board.leaderboard(9, 0)!.rows[0].wallet, D);
+  assert.deepEqual([board.card(B)!.month.moved, board.card(A)!.month.moved, board.card(D)!.month.moved], [1, -1, null]);
+  assert.deepEqual([board.card(B)!.month.next, board.card(A)!.month.next, board.card(D)!.rank, board.card(C)!.month.rank], [null, { rank: 1, points: 13 }, 1, null]);
+  // A new month starts empty, with no new hand needed.
+  now = Date.UTC(2027, 3, 1);
+  await logged(() => board.refresh());
+  assert.deepEqual([board.leaderboard(9, 0, "month")!.total, board.leaderboard(9, 0)!.total, board.card(B)!.month.rank], [0, 4, null]);
+});
+
+test("a start date keeps older hands out of the rank, not out of the history", async () => {
+  const store = new Store();
+  seedHand(store, { no: 1, at: day(1), wallets: [A, B], winners: [0] });
+  seedHand(store, { no: 2, at: day(5), wallets: [B, C], winners: [0] });
+  const board = new PlayerBoard(store, undefined, 0, { from: day(5), now: () => day(6) });
+  await logged(() => board.refresh());
+  assert.deepEqual(board.leaderboard(9, 0)!.rows.map((r) => r.wallet), [B, C]);
+  assert.deepEqual([board.card(A)!.rank, board.card(A)!.points, board.card(A)!.verifiedHands], [null, 0, 1]);
 });

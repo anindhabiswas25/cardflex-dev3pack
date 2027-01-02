@@ -1,9 +1,11 @@
-// Read-only HTTP API (CF-018). JSON only; amounts are lamport strings.
-import { createServer, type Server } from "node:http";
+// HTTP API (CF-018). JSON only; amounts are lamport strings. Read-only, except
+// that a wallet can save its own profile (POST /profiles, CF-115).
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { Store } from "./store.ts";
 import { PublicKey } from "@solana/web3.js";
 import type { AgentRecords } from "./agents.ts";
 import type { PlayerBoard } from "./board.ts";
+import { LOOKUP_MAX, SaveLimit, type Profiles } from "./profiles.ts";
 
 type Json = Record<string, unknown> | unknown[];
 
@@ -12,7 +14,8 @@ const wholeNumber = (s: string | null, fallback: number) => (s !== null && /^\d{
 /** These read the player board, which has to be brought up to date first. */
 const usesBoard = (url: URL) => /^\/(leaderboard|players\/[^/]+\/card)\/?$/.test(url.pathname);
 
-export function apiHandler(store: Store, agents?: AgentRecords, board?: PlayerBoard) {
+export function apiHandler(store: Store, agents?: AgentRecords, board?: PlayerBoard, profiles?: Profiles) {
+  const withProfile = <T extends { wallet: string }>(x: T) => (profiles ? { ...x, profile: profiles.get(x.wallet) } : x);
   const tableView = (t: NonNullable<ReturnType<Store["table"]>>) => ({
     config: t.config, authority: t.authority, tableId: t.table_id, maxSeats: t.max_seats,
     status: t.status === 1 ? "active" : t.status === 2 ? "refunded" : "unknown", live: t.live === 1,
@@ -64,13 +67,19 @@ export function apiHandler(store: Store, agents?: AgentRecords, board?: PlayerBo
     }
     // CF-114: player ranking (ADR 0009).
     if (board && p[0] === "leaderboard" && p.length === 1) {
-      const page = board.leaderboard(Math.min(100, Math.max(1, wholeNumber(url.searchParams.get("limit"), 50))), wholeNumber(url.searchParams.get("offset"), 0));
-      return page ? { status: 200, body: page } : { status: 503, body: { error: board.paused! } };
+      const page = board.leaderboard(Math.min(100, Math.max(1, wholeNumber(url.searchParams.get("limit"), 50))), wholeNumber(url.searchParams.get("offset"), 0), url.searchParams.get("period") === "month" ? "month" : "all");
+      return page ? { status: 200, body: { ...page, rows: page.rows.map(withProfile) } } : { status: 503, body: { error: board.paused! } };
     }
     if (board && p[0] === "players" && p.length === 3 && p[2] === "card") {
       if (!isWallet(p[1])) return { status: 400, body: { error: "not a wallet address" } };
       const card = board.card(p[1]);
-      return card ? { status: 200, body: card } : { status: 503, body: { error: board.paused! } };
+      return card ? { status: 200, body: withProfile(card) } : { status: 503, body: { error: board.paused! } };
+    }
+    // CF-115: names and looks for some wallets; those without one are left out.
+    if (profiles && p[0] === "profiles" && p.length === 1) {
+      const ask = [...new Set((url.searchParams.get("wallets") ?? "").split(",").filter(Boolean))];
+      if (ask.length > LOOKUP_MAX) return { status: 400, body: { error: `at most ${LOOKUP_MAX} wallets` } };
+      return { status: 200, body: Object.fromEntries(ask.map((w) => [w, profiles.get(w)]).filter(([, x]) => x)) };
     }
     // CF-098: Byte agent records (from verified hands; needs CARDFLEX_ARENA_DB).
     if (p[0] === "agents" && agents?.enabled) {
@@ -86,8 +95,30 @@ export function apiHandler(store: Store, agents?: AgentRecords, board?: PlayerBo
   };
 }
 
-export function startServer(store: Store, port: number, host = "127.0.0.1", agents?: AgentRecords, board?: PlayerBoard): Promise<Server> {
-  const handle = apiHandler(store, agents, board);
+/** Reads a small JSON body; null if it's too big, too slow or not JSON. */
+async function readJson(req: IncomingMessage, max = 4_096): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  req.setTimeout(5_000, () => req.destroy());
+  try {
+    for await (const c of req) { size += (c as Buffer).length; if (size > max) return null; parts.push(c as Buffer); }
+    return JSON.parse(Buffer.concat(parts).toString("utf8"));
+  } catch { return null; }
+}
+/** The caller's address: nginx on this machine adds it as the last X-Forwarded-For entry. */
+function callerOf(req: IncomingMessage): string {
+  const peer = req.socket.remoteAddress ?? "";
+  const sent = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim();
+  return /^(::ffff:)?127\.|^::1$/.test(peer) && sent ? sent : peer;
+}
+
+export function startServer(store: Store, port: number, host = "127.0.0.1", agents?: AgentRecords, board?: PlayerBoard, profiles?: Profiles): Promise<Server> {
+  const handle = apiHandler(store, agents, board, profiles), limit = new SaveLimit();
+  const savesProfile = async (req: IncomingMessage): Promise<{ status: number; body: Json }> => {
+    if (!limit.allow(callerOf(req))) return { status: 429, body: { error: "Too many tries. Wait a minute." } };
+    const body = await readJson(req);
+    return body === null ? { status: 400, body: { error: "That request can't be read." } } : profiles!.save(body, agents?.enabled ? agents.wallets() : []);
+  };
   const server = createServer(async (req, res) => {
     // Never let one request crash the process (security review of CF-018):
     // a malformed URL is a 400, any handler error a 500.
@@ -101,8 +132,16 @@ export function startServer(store: Store, port: number, host = "127.0.0.1", agen
     }
     if (url) {
       try {
-        if (board && usesBoard(url)) await board.ready();
-        ({ status, body } = handle(req.method ?? "GET", url));
+        const saves = profiles && url.pathname === "/profiles";
+        if (saves && req.method === "OPTIONS") {
+          res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" });
+          return void res.end();
+        }
+        if (saves && req.method === "POST") ({ status, body } = await savesProfile(req));
+        else {
+          if (board && usesBoard(url)) await board.ready();
+          ({ status, body } = handle(req.method ?? "GET", url));
+        }
       } catch (e) {
         console.error("request failed:", req.method, req.url, String((e as Error).message ?? e));
       }

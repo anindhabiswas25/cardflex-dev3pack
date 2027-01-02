@@ -1,6 +1,6 @@
 # ADR 0009 — Player ranking v1
 
-- **Status:** Accepted (CF-114)
+- **Status:** Accepted (CF-114); month board and start date added in CF-115
 - **Date:** 2027-01-02
 - **Code:** `services/api/src/ranking.ts` (pure rules), `services/api/src/board.ts` (cache over the database)
 
@@ -37,6 +37,17 @@ Ranks are for fun on Devnet. They carry no value of any kind.
    Queen 1,500, King 4,000 (`LEVELS` in `ranking.ts`, the only place to change
    them). Rank 1 gets a "champion" look. It is not a level.
 9. Tokens, pots and net results never affect points, level or order.
+
+## Month board and start date (CF-115)
+
+- **This month** is the same rules over the hands of the current calendar month
+  (UTC), so everyone starts again on the 1st. **All time** never resets and
+  gives the level. Cards, posts and share images show the month's rank; without
+  one they show the all-time rank.
+- **Places gained** compare the month's rank now with the rank at the end of the day
+  7 days ago, or of the 1st if that is later. Nobody has an arrow on the 1st.
+- **Start date:** hands indexed before `CARDFLEX_RANK_FROM` never count for
+  rank on either board. They stay in the history and the other card numbers.
 
 One wallet in two seats of a hand is one person: it won if either seat won, and
 it isn't its own opponent.

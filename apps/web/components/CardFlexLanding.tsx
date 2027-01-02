@@ -522,6 +522,7 @@ export function CardFlexLanding() {
             <Link href="/arena">Arena</Link>
             <Link href="/rules">Rules</Link>
             <Link href="/verify">Verify</Link>
+            <Link href="/dashboard">Dashboard</Link>
           </nav>
           <WalletMenu open={walletOpen} setOpen={setWalletOpen} />
           <MenuButton open={menu} onClick={() => setMenu(true)} />
@@ -885,7 +886,7 @@ const CSS = `
 .hc-logo.is-tinted .hc-logo-gold{opacity:0}
 .hc-logo.is-tinted .hc-logo-ink{opacity:1}
 .hc-chrome{z-index:6}
-.hc-links{position:absolute;top:162px;left:556px;height:46px;display:flex;align-items:center}
+.hc-links{position:absolute;top:162px;left:466px;height:46px;display:flex;align-items:center}
 .hc-links a{font-size:14px;font-weight:500;color:#fff;width:84px;text-align:center;transition:opacity .2s,color .4s}
 .hc-links a:hover{opacity:.7}
 .hc-ink .hc-links a{color:#140f11}

@@ -42,9 +42,8 @@ pages and share images; default `NEXT_PUBLIC_API_URL`).
 | `/tables` | `lobby.json` + every listed table's TableConfig and last committed runtime (base layer) | — |
 | `/table/<config>` | base layer for everyone; seated players read the LIVE runtime and their own SeatHand in the PER with their session key | buy-in, cash-out, refund claim (wallet); salts, moves, leave (session key, no pop-ups); resume seat = `rotate_session` (wallet, in PER) |
 | `/verify/<config>/<hand>` | hand record from the API, else the table's public hand log | — (runs `cf-verify` as WASM in the browser) |
-| `/dashboard` | the wallet's seat ledgers on every table (base layer), history from the API | cash-out, refund claim |
-| `/leaderboard` | ranks from the API (`/leaderboard`, `/players/<wallet>/card`; rules: ADR 0009) | — |
-| `/player/<wallet>` | public rank card, stats and verified hands from the API; `share.png` (1200x630 link preview) and `card.png` (download) are drawn on the server | — |
+| `/dashboard` | the wallet's seat ledgers on every table (base layer), history from the API | cash-out, refund claim; profile (signed message, `POST /profiles`, ADR 0010) |
+| `/player/<wallet>` | public rank card, stats and verified hands from the API; `share.png` (1200x630 picture for "Flex your rank" and link previews) | — |
 
 - **Wallets:** any Wallet Standard wallet (Phantom, Solflare, Backpack, …,
   set to Devnet), discovered without extra packages (`lib/wallet.tsx`), and a
@@ -90,7 +89,7 @@ dependencies). With the stack running and funded Devnet keypairs
 E2E_KEYS=~/cf-e2e-keys TABLE=<config> pnpm --filter @card-flex/web e2e:2p   # or e2e:3p, e2e:wallet
 ```
 
-`e2e:rank` (dashboard, leaderboard, player pages, share images) needs no wallet
+`e2e:rank` (dashboard, profile editor, leaderboard, player pages, share images) needs no wallet
 and no Devnet: it starts its own API on port 4114 over made-up hands in a
 temporary database. Build the app for that API first:
 

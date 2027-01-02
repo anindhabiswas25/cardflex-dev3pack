@@ -88,7 +88,8 @@ starts, finishes or gets blocked. Newest entries first in the log.
 | CF-103–107 | Byte Arena A8 frontend | Done on the dev deployment: `/watch/[runId]`, `/watch/world/[id]` (frame-ancestors self + app.bytearena.fun), `/arena` hub, `/agent/[name]`, table page AI/BOT tags + "thinking…" + stream link, rules Arena section, landing link, verify "with <agent>" | `apps/web` |
 | CF-108 | Byte Arena E2E | PASSED on the Devnet dev deployment 2026-11-28: `e2e:watch` 8/8 (CSP frame-ancestors self + app.bytearena.fun, no X-Frame-Options, another origin blocked with a loading control page, no card face or card name anywhere in the DOM while betting, verified result with revealed cards, no console errors)) | `apps/web/e2e` |
 | CF-109/110 | Mobile Wallet Adapter + Android TWA | **APK built 2026-11-29**: `com.cardflex.app` 0.1.0 (code 1), wraps dev3pack, start / (the whole app), landscape, own icon + loading screen; **tested on a real Android phone 2026-11-29: works, Phantom connects over MWA (the TWA needs no webshell)**,, min SDK 24 / target 36, release-signed (v2+v3), no native code; key outside the repo (`~/.config/cardflex/twa`). dev3pack serves `assetlinks.json` for it (Google check `linked: true`). Non-interactive build `ops/twa/build.mjs`. Not yet run on a real phone (no device / KVM here). dApp Store docs warn MWA can break in TWA APKs (Local Network Access): test "Connect wallet" on a phone; fallback = Solana Mobile webshell (same package + key) | `ops/twa/README.md` |
-| CF-114 | Player rank cards: ranking v1, redesigned dashboard, `/leaderboard`, `/player/<wallet>`, share images | Done locally (not deployed) | `docs/adr/0009-player-ranking.md`, `services/api/src/{ranking,board}.ts`, `apps/web` (`RankCard`, `Dashboard`, `Leaderboard`, `PlayerPage`), `pnpm --filter @card-flex/web e2e:rank` |
+| CF-114 | Player rank cards: ranking v1, redesigned dashboard, `/player/<wallet>`, share images | Done, live on cardflex.live since 2027-01-02 | `docs/adr/0009-player-ranking.md`, `services/api/src/{ranking,board}.ts`, `apps/web` (`RankCard`, `Dashboard`, `Leaderboard`, `PlayerPage`), `pnpm --filter @card-flex/web e2e:rank` |
+| CF-115 | Player profiles (name, 8 avatars), month board, climbs, start date for ranks | Done, live on cardflex.live since 2027-01-02 | `docs/adr/0010-player-profiles.md`, `services/api/src/profiles.ts`, `apps/web/components/ProfileEditor.tsx`, `e2e:rank` |
 | CF-062 | P9 prerequisite: multi-machine load test (bots spread over several machines/IPs, one keeper), 50 tables, latency targets | Deferred: no extra machines now; CF-066 covers multi-user correctness from one IP. Run before public launch traffic when machines exist | `pnpm load-test` per machine |
 
 ## Open program items (P8)
@@ -122,7 +123,15 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
-- 2027-01-02 — CF-114 (local only, not deployed): every wallet gets a rank from verified hands against people
+- 2027-01-02 — CF-115, live on cardflex.live with CF-114 (web + API only: new `deploy-dev3pack.sh --site-only`, so the
+  keeper, arena and bots kept running): players edit their name and avatar with a free wallet signature (ADR 0010; the
+  API's first write, `POST /profiles`, in its own `profiles.db`); names show at tables, boards, hands and share images.
+  Month board that starts again on the 1st, places gained in 7 days, points to pass the next player. "Flex your rank"
+  (own rank only) opens the share card for X. The leaderboard is a dashboard panel, no longer a page. Player and verify
+  pages fit one screen with fixed-size lists; Dashboard is in the top bar. The server counts ranks from
+  `CARDFLEX_RANK_FROM=2027-01-02` (`stack.env`), so older test hands don't count. Checked on a copy of the live data
+  against a separate calculation: 13 of 13 players equal, none of the 15 known bot wallets ranked; `e2e:rank` 75/75.
+- 2027-01-02 — CF-114 (deployed with CF-115): every wallet gets a rank from verified hands against people
   (ADR 0009: 1 point a hand, 10 per opponent beaten, 20 hands per pair per day, ranked from the first hand; tokens never
   count). New API paths `/leaderboard` and `/players/<wallet>/card`, answered from memory; new pages `/leaderboard`
   and `/player/<wallet>` with share images; dashboard redesigned with waiting money on top. Money logic unchanged.

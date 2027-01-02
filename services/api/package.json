@@ -3,10 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "license": "Apache-2.0",
-  "description": "CF-018: Devnet indexer + read-only HTTP API (lobby, hand history, player records). ADR 0006.",
+  "description": "CF-018: Devnet indexer + HTTP API (lobby, hand history, player ranks and profiles). ADR 0006, 0009, 0010.",
   "type": "module",
   "scripts": {
     "start": "node src/main.ts",
+    "profile-admin": "node src/profile-admin.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { TABLE_STATUS, cashOut, claimRefund, emergencyRefund, type SeatLedger } from "@card-flex/client-sdk";
 import { useCallback, useEffect, useState } from "react";
-import { api, type ApiCard, type ApiLeaderboard, type ApiPlayer } from "@/lib/api";
+import { api, type ApiCard, type ApiPlayer } from "@/lib/api";
 import { base, loadTables, myLedgers, sendWithWallet, type TableSnapshot } from "@/lib/chain";
 import { errorText, short, sol } from "@/lib/format";
 import { metaFor } from "@/lib/lobby";
+import { cardData } from "@/lib/cardData";
 import { useWallet } from "@/lib/wallet";
 import { WalletMenu } from "./SiteNav";
-import { Gloss } from "./Gloss";
-import { HandList, LevelProgress, PANEL_CSS, PlayerStats, cardData } from "./PlayerPanels";
-import { EmptyRankCard, RankCard, RankHead, RankRow } from "./RankCard";
+import { Leaderboard } from "./Leaderboard";
+import { ProfileEditor } from "./ProfileEditor";
+import { HandList, LevelProgress, PANEL_CSS, PlayerStats } from "./PlayerPanels";
+import { EmptyRankCard, RankCard } from "./RankCard";
 import { ShareCard } from "./ShareCard";
 import { Sol } from "./Sol";
 
@@ -40,7 +42,7 @@ export function Dashboard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [card, setCard] = useState<ApiCard | null | undefined>(undefined);
-  const [near, setNear] = useState<ApiLeaderboard | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
     if (!wallet) return;
@@ -57,18 +59,22 @@ export function Dashboard() {
     const [p, c] = await Promise.all([api.player(me, 30), api.card(me)]);
     setPlayer(p);
     setCard(c);
-    // The two players above and below; the top of the board until there's a rank.
-    setNear(c ? await api.leaderboard(5, Math.max(0, (c.rank ?? 1) - 3)) : null);
   }, [wallet]);
   useEffect(() => {
     setSeats(null);
     setPlayer(undefined);
     setCard(undefined);
-    setNear(null);
+    setEditing(false);
     load();
     const id = setInterval(load, 10_000);
     return () => clearInterval(id);
   }, [load]);
+  // "/dashboard?edit" (link on the player page) opens the editor once the card is here.
+  useEffect(() => {
+    if (!card || new URLSearchParams(location.search).get("edit") === null) return;
+    history.replaceState(null, "", location.pathname);
+    setEditing(true);
+  }, [card]);
 
   async function pay(l: Seat, kind: "cashout" | "refund" | "stalled") {
     if (!wallet) return;
@@ -97,16 +103,16 @@ export function Dashboard() {
   if (!wallet) {
     return (
       <div className="db">
-        <Title />
         <section className="db-empty">
           <EmptyRankCard />
           <div>
-            <h2>Your wallet. Your rank.</h2>
-            <p>Connect a wallet to see your card, your seats and every hand you&apos;ve played.</p>
+            <p className="stage-eyebrow">Dashboard</p>
+            <h1 className="stage-h1"><small>Your wallet.</small>Your rank.</h1>
+            <p>Connect to see your card, seats and hands.</p>
             <WalletMenu open={walletOpen} setOpen={setWalletOpen} />
-            <Link href="/leaderboard" className="db-link">See who&apos;s on top</Link>
           </div>
         </section>
+        <Leaderboard />
         <style>{PANEL_CSS + CSS}</style>
       </div>
     );
@@ -125,7 +131,7 @@ export function Dashboard() {
           <b>{metaFor(id).name}</b>
           <span className="db-state">{STATE_TEXT[s.state]}</span>
           <small>
-            Seat {s.seat + 1} · stack <i><Sol /> {sol(s.synced_stack)}</i> (last synced)
+            Seat {s.seat + 1} · <i title="Your stack when the table last synced to Solana"><Sol /> {sol(s.synced_stack)}</i>
           </small>
         </div>
         {(s.state === "playing" || s.state === "joining" || s.state === "leaving" || s.state === "syncing") && (
@@ -170,13 +176,14 @@ export function Dashboard() {
       <div className="db-grid">
         <section className="db-me" aria-label="My rank card">
           {card === undefined ? <div className="db-card-wait" role="status">Loading your card…</div>
-            : card?.verifiedHands ? <RankCard card={cardData(card)} you />
-            : card ? <EmptyRankCard wallet={me} />
+            : card && (card.verifiedHands || card.profile) ? <RankCard card={cardData(card)} size="small" you />
+            : card ? <EmptyRankCard wallet={me} size="small" />
             : <div className="db-card-wait" role="status"><b>Your rank card can&apos;t be reached</b>The hand history server is offline. Your money and seats come straight from Solana.</div>}
           {card && (
             <div className="db-me-side">
               <LevelProgress card={card} />
-              <ShareCard wallet={me} rank={card.rank} mine />
+              <button type="button" className="db-edit" onClick={() => setEditing(true)} data-testid="edit-profile">Edit profile</button>
+              <ShareCard card={card} />
             </div>
           )}
         </section>
@@ -185,46 +192,38 @@ export function Dashboard() {
           <section className="pp-panel" id="seats">
             <dl className="db-money">
               {/* `.db-stat b` = the wallet balance (read by e2e/refund.mjs) */}
-              <div className="db-stat"><dt>Wallet</dt><dd><b><Sol /> {balance === null ? "…" : sol(balance)}</b><span>devnet SOL</span></dd></div>
-              <div className="db-stat"><dt>At tables</dt><dd><b><Sol /> {seats ? sol(atTables) : "…"}</b><span>{seats ? `${seats.length} seat${seats.length === 1 ? "" : "s"} · last synced` : "reading…"}</span></dd></div>
+              <div className="db-stat"><dt>Wallet (Devnet)</dt><dd><b><Sol /> {balance === null ? "…" : sol(balance)}</b></dd></div>
+              <div className="db-stat"><dt>At tables</dt><dd><b title="When the tables last synced to Solana"><Sol /> {seats ? sol(atTables) : "…"}</b></dd></div>
             </dl>
             {seats === null && <p className="pp-note">Reading your seats from Solana…</p>}
             {seats && !seats.length && (
               <p className="pp-note">
-                You have no seat right now. <Link href="/tables">Find a table</Link>
+                No seat right now. <Link href="/tables">Find a table</Link>
               </p>
             )}
             {!!others.length && <ul className="db-seats" aria-label="My seats">{others.map(seatItem)}</ul>}
-            {!!seats?.length && (
-              <p className="db-fine">Leaving takes effect after the current hand. Your stack goes to {short(wallet.publicKey)} once the hand is synced to Solana.</p>
+            {!!seats?.some((s) => s.state === "leaving") && (
+              <p className="db-fine">Your stack goes to {short(wallet.publicKey)} after this hand.</p>
             )}
           </section>
 
           <section className="pp-panel">
-            <header><h2>My game</h2><small>All verified hands</small></header>
+            <header><h2>My game</h2></header>
             <PlayerStats card={card} net={player ? BigInt(player.net) : null} />
           </section>
-
+          <Leaderboard me={me} card={card} />
           <section className="pp-panel" id="hands">
-            <header><h2>My hands</h2><small>Anyone can verify every hand</small></header>
+            {!player && <header><h2>My hands</h2></header>}
             {player === undefined && <p className="pp-note">Loading…</p>}
-            {player === null && <p className="pp-note">The hand history can&apos;t be reached. Your money and seats are read straight from Solana.</p>}
-            {player && !player.recent.length && (
-              <p className="pp-note">
-                No finished hands yet. <Link href="/tables">Find a table</Link>
-              </p>
-            )}
-            {!!player?.recent.length && <HandList hands={player.recent} self={me} />}
-          </section>
-
-          <section className="pp-panel rank-box" data-testid="near-me">
-            <header><h2>{card?.rank ? "Players near you" : "Leaderboard"}</h2><Link href="/leaderboard">See the full leaderboard</Link></header>
-            {near?.rows.length ? (
-              <table className="rank-table"><RankHead /><tbody>{near.rows.map((r) => <RankRow key={r.wallet} card={r} you={r.wallet === me} />)}</tbody></table>
-            ) : <p className="pp-note">{card === undefined ? "Loading…" : card === null ? "Ranks can't be reached right now." : "Nobody is ranked yet. Play one hand against a person and the first spot is yours."}</p>}
+            {player === null && <p className="pp-note">The hand history can&apos;t be reached.</p>}
+            {player && <HandList hands={player.recent} self={me} title="My hands" slots empty={<>No finished hands yet. <Link href="/tables">Find a table</Link></>} />}
           </section>
         </div>
       </div>
+      {editing && card && (
+        <ProfileEditor wallet={wallet} saved={card.profile ?? null} onClose={() => setEditing(false)}
+          onSaved={(profile) => { setCard({ ...card, profile }); setEditing(false); setMsg("Profile saved."); load(); }} />
+      )}
       <style>{PANEL_CSS + CSS}</style>
     </div>
   );
@@ -233,16 +232,18 @@ export function Dashboard() {
 /** Seats with money the player can take out now: always at the very top. */
 const MONEY_STATES = new Set<Seat["state"]>(["cashout", "refund", "stalled"]);
 
-const Title = () => <h1 className="db-title"><Gloss>Your</Gloss> <Gloss tone="blue">dashboard</Gloss></h1>;
+const Title = () => (
+  <header className="db-title"><p className="stage-eyebrow">Dashboard</p><h1 className="stage-h1">Your game</h1></header>
+);
 
 const STATE_TEXT: Record<Seat["state"], string> = {
   playing: "playing",
-  joining: "waiting to be seated",
-  leaving: "leaving after this hand",
-  syncing: "left · syncing final stack",
+  joining: "joining",
+  leaving: "leaving",
+  syncing: "left, syncing",
   cashout: "ready to cash out",
-  refund: "table refunded · claim your stack",
-  stalled: "table stalled (no sync for its refund timeout) · refund available",
+  refund: "table refunded",
+  stalled: "table stalled, refund available",
   closed: "table not found",
 };
 
@@ -250,46 +251,48 @@ const CSS = `
 .db{position:relative;z-index:1;container-type:inline-size;padding:14px 0 48px;font-family:var(--font-outfit),system-ui,sans-serif;color:#fff}
 .db h1,.db h2,.db p{margin:0}
 .db ul{margin:0;padding:0;list-style:none}
-.db-title{padding:6px 10px 20px;font-size:clamp(30px,6.2cqw,54px);text-transform:uppercase}
-.db-title .gloss + .gloss{margin-left:.12em}
+.db-title{padding:6px 4px 20px}
+.db-title h1{margin-top:10px;font-size:clamp(30px,4.2cqw,44px)}
 
 /* money waiting: first thing on the page */
-.db-waiting{margin-bottom:18px;padding:16px 18px;border-radius:24px;background:linear-gradient(180deg,#ffdc5e,#ffb81f);color:#1c0620;box-shadow:0 0 0 4px #1c0620,0 14px 34px rgba(5,0,18,.4)}
-.db-waiting h2{font-size:20px;font-weight:800}
+.db-waiting{margin-bottom:18px;padding:16px 18px;border-radius:30px;background:linear-gradient(160deg,#ffe9a3,#e6a51c);color:#1c0620;box-shadow:0 14px 34px rgba(5,0,18,.4)}
+.db-waiting h2{font-size:21px;font-weight:600;letter-spacing:-.2px}
 .db-waiting li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-top:10px}
 .db-waiting li + li{padding-top:10px;border-top:1px solid rgba(28,6,32,.25)}
 .db-waiting .db-btn{background:#1c0620;color:#fff !important;box-shadow:none}
-.db-waiting .db-btn:hover:not(:disabled){background:#3b1a63}
+.db-waiting .db-btn:hover:not(:disabled){background:#341257}
 .db-waiting .db-btn:disabled{background:rgba(28,6,32,.25);color:#1c0620 !important}
-.db-msg{margin-bottom:16px !important;padding:12px 18px;border-radius:16px;background:#14041f;box-shadow:inset 0 0 0 1px rgba(255,210,77,.5);font-size:15px;color:#ffe9a3}
+.db-msg{margin-bottom:16px !important;padding:12px 18px;border-radius:18px;background:rgba(6,2,16,.55);box-shadow:inset 0 0 0 1px rgba(255,214,102,.4);font-size:15px;color:#ffe9a3}
 
 /* card on the left (stays in view), everything else on the right */
 .db-grid{display:grid;gap:20px}
-.db-me{display:grid;justify-items:center;align-content:start;gap:22px;padding:10px 8px 4px}
-.db-me-side{display:grid;gap:18px;width:min(100%,340px)}
+.db-me{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:20px;padding:8px 4px 2px 8px}
+.db-me-side{display:grid;gap:12px;width:100%;max-width:340px}
+@container (max-width:380px){.db-me{gap:16px}.db-me .pp-level :is(p b,.pp-place){font-size:13.5px}}
 .db-main{display:grid;gap:18px;min-width:0}
-.db-me .rc{--rc-w:min(300px,calc(100cqw - 32px))}
-.db-card-wait{display:grid;place-content:center;gap:8px;width:min(300px,100%);min-height:220px;padding:24px;border-radius:24px;border:3px dashed rgba(255,255,255,.28);text-align:center;font-size:14.5px;line-height:1.5;color:#d9c9ea}
+.db-me .rc{--rc-w:150px}
+.db-edit{min-height:46px;border:0;border-radius:99px;background:#ffe800;color:#140f11;font:600 15px var(--font-outfit),sans-serif;cursor:pointer}
+.db-edit:hover{background:#fff27a}
+.db-card-wait{display:grid;place-content:center;gap:8px;width:min(300px,100%);min-height:220px;padding:24px;border-radius:30px;border:1px dashed rgba(255,255,255,.3);text-align:center;font-size:14.5px;line-height:1.5;color:#d9c9ea}
 .db-card-wait b{font-size:18px;font-weight:600;color:#fff}
 @container (min-width:600px){
-  .db-me{grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;gap:34px}
-  .db-me .rc{--rc-w:264px}
-  .db-me-side{width:min(100%,420px)}
+  .db-me{gap:30px}
+  .db-me .rc{--rc-w:190px}
 }
 @container (min-width:980px){
-  .db-grid{grid-template-columns:312px minmax(0,1fr);gap:30px;align-items:start}
-  .db-me{position:sticky;top:18px;grid-template-columns:1fr;justify-items:center;gap:20px}
-  .db-me .rc{--rc-w:min(292px,calc(46 * var(--vh)))}
+  .db-grid{grid-template-columns:232px minmax(0,1fr);gap:28px;align-items:start}
+  .db-me{position:sticky;top:18px;grid-template-columns:1fr;justify-items:center;gap:18px;padding-right:0}
+  .db-me .rc{--rc-w:212px}
 }
 
-.db-money{display:grid;grid-template-columns:1fr 1fr;margin:0 0 14px}
+.db-money{display:grid;grid-template-columns:1fr 1fr;margin:0}
+.db-money + *{margin-top:14px !important}
 .db-stat + .db-stat{padding-left:18px;border-left:1px solid rgba(255,255,255,.13)}
 .db-stat dt{font-size:13.5px;color:#e0d2f0}
 .db-stat dd{margin:2px 0 0}
-.db-stat b{display:block;font-size:clamp(24px,6cqw,32px);font-weight:600;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
-.db-stat span{font-size:12.5px;color:#bda9d6}
+.db-stat b{display:block;font-size:clamp(22px,5cqw,28px);font-weight:600;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
 .db-seats{display:grid;gap:8px}
-.db-seats li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.06)}
+.db-seats li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 14px;border-radius:18px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025)}
 .db-seat-what{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;min-width:0;flex:1 1 220px}
 .db-seat-what b{font-size:16px;font-weight:600}
 .db-seat-what small{flex-basis:100%;font-size:13px;color:#e0d2f0}
@@ -299,30 +302,30 @@ const CSS = `
 .is-playing .db-state{background:#0f5e38;color:#c9ffdf}
 .db-waiting .db-state{background:rgba(28,6,32,.13)}
 .db-fine{margin-top:12px !important;font-size:12.5px;line-height:1.5;color:#bda9d6}
-.db-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:0 20px 0 8px;border:0;border-radius:15px;cursor:pointer;background:linear-gradient(180deg,#ffe066,#ffb81f);color:#1c0620 !important;font:600 15px var(--font-outfit),sans-serif;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(150,80,0,.3);transition:filter .2s,background .2s}
+.db-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:0 20px 0 8px;border:0;border-radius:99px;cursor:pointer;background:#ffe800;color:#140f11 !important;font:600 15px var(--font-outfit),sans-serif;transition:filter .2s,background .2s}
 .db-btn:hover:not(:disabled){filter:brightness(1.07)}
 .db-btn:disabled{cursor:default;opacity:.7}
-.db-btn-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#1c0620;color:#ffc61a;font-size:12px}
+.db-btn-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;color:#140f11;font-size:12px}
 .db-waiting .db-btn-ico{background:rgba(255,255,255,.14)}
 .db a:focus-visible,.db button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .db-waiting button:focus-visible{outline-color:#1c0620}
 
 /* not connected */
-.db-empty{display:grid;justify-items:center;gap:30px;padding:14px 0 30px;text-align:center}
-.db-empty .rc{--rc-w:min(290px,calc(100cqw - 40px))}
+/* framed like the hero of the rules page */
+.db-empty{display:grid;justify-items:center;gap:30px;margin:8px 0 22px;padding:34px 20px;border:6px solid #1d3743;border-radius:44px;text-align:center}
+.db-empty .rc{--rc-w:min(230px,calc(100cqw - 90px))}
 .db-empty > div{display:grid;justify-items:center;gap:14px;max-width:400px}
-.db-empty h2{text-wrap:balance;font-size:clamp(28px,6cqw,40px);font-weight:600;line-height:1.1}
-.db-empty > div > p{font-size:17px;line-height:1.5;color:#d9c9ea}
+.db-empty h1{font-size:clamp(40px,6cqw,66px)}
+.db-empty > div > p:not(.stage-eyebrow){font-size:17px;line-height:1.5;color:rgba(255,255,255,.75)}
 .db-empty .hc-pop{left:50%;right:auto;transform:translateX(-50%);text-align:left;animation:none}
-.db-link{display:inline-flex;align-items:center;min-height:44px;color:#ffd24d;font-weight:600}
-.db-link:hover{text-decoration:underline}
 @container (min-width:640px){
-  .db-empty{grid-template-columns:auto auto;justify-content:center;align-items:center;gap:clamp(40px,8cqw,90px);text-align:left}
+  .db-empty{padding:48px 40px;border-width:8px;border-radius:64px;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:clamp(40px,8cqw,90px);text-align:left}
   .db-empty > div{justify-items:start}
   .db-empty .hc-pop{left:0;transform:none}
 }
 /* phones in landscape: a card that fits the short screen */
-html[data-land] .db-title{padding-bottom:12px;font-size:30px}
-html[data-land] .db-me .rc,html[data-land] .db-empty .rc{--rc-w:200px}
+html[data-land] .db-title{padding-bottom:14px}
+html[data-land] .db-title h1{margin-top:8px;font-size:30px}
+html[data-land] .db-me .rc,html[data-land] .db-empty .rc{--rc-w:180px}
 html[data-land] .db-me{position:static}
 `;

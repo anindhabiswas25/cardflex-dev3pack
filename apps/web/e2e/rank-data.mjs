@@ -8,6 +8,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { DELEGATION_PROGRAM_ID, PROGRAM_ID, decodeAccount, discriminatorOf, encode, sizeOf, tableAddresses } from "@card-flex/client-sdk";
 import { AgentRecords } from "../../../services/api/src/agents.ts";
 import { PlayerBoard } from "../../../services/api/src/board.ts";
+import { Profiles } from "../../../services/api/src/profiles.ts";
 import { startServer } from "../../../services/api/src/server.ts";
 import { Store } from "../../../services/api/src/store.ts";
 import { seedHand, seedMany, wallet } from "../../../services/api/test/seed.ts";
@@ -16,11 +17,14 @@ const key = (n) => Keypair.fromSeed(new Uint8Array(32).fill(n));
 export const VETERAN = key(11), NEWCOMER = key(12), STARTER = key(13);
 export const addr = (k) => k.publicKey.toBase58();
 
+/** The API's clock: the same month every time the test runs. */
+const NOW = Date.UTC(2026, 11, 20, 12);
+
 export async function startApi(port) {
   const dir = mkdtempSync(join(tmpdir(), "cf-rank-e2e-"));
   const store = new Store(join(dir, "hands.db"));
-  const from = Date.now() - 6 * 86_400_000;
-  seedMany(store, 2_500, { players: 130, days: 6, from });
+  const from = NOW - 6 * 86_400_000 - 3_600_000;
+  seedMany(store, 2_500, { players: 130, days: 12, from: from - 6 * 86_400_000 });
   const me = addr(VETERAN);
   const hands = [[11, 24, 37], [9, 23, 36], [12, 11, 10], [3, 17, 30], [47, 48, 49]];
   for (let i = 0; i < 90; i++) {
@@ -30,10 +34,18 @@ export async function startApi(port) {
       cards: [hands[i % 5], [25, 38, 51], [1, 16, 31], [2, 18, 33], [4, 19, 34]].slice(0, rivals.length + 1), endReason: i % 2 ? "show" : "last_player" });
   }
   for (let i = 0; i < 6; i++) seedHand(store, { table: wallet(900_001), no: 20_000 + i, at: from + i * 1000, wallets: [addr(STARTER), wallet(70)], winners: [i % 2] });
-  const board = new PlayerBoard(store, new AgentRecords(store));
+  // One early hand, so there is a climb to show this week.
+  seedHand(store, { table: wallet(900_001), no: 9_999, at: from - 4 * 86_400_000, wallets: [me, wallet(5)], winners: [1] });
+  // November: counts for "All time" only.
+  for (let i = 0; i < 60; i++) seedHand(store, { table: wallet(900_001), no: 30_000 + i, at: NOW - 30 * 86_400_000 + i * 1000, wallets: [wallet(40 + (i % 8)), me, wallet(60 + (i % 5))], winners: [i % 3 ? 0 : 1], cards: [[1, 16, 31], [2, 18, 33], [4, 19, 34]] });
+  const board = new PlayerBoard(store, new AgentRecords(store), undefined, { now: () => NOW });
   await board.refresh();
-  const server = await startServer(store, port, "127.0.0.1", undefined, board);
-  return { store, board, server };
+  // Two players near the top already have a name and a look.
+  const profiles = new Profiles(join(dir, "profiles.db")), top = board.leaderboard(5, 0, "month").rows;
+  for (const [i, name, avatar] of [[1, "Midnight Maharani", 7], [3, "Lucky_Ace", 8]])
+    profiles.db.prepare("INSERT INTO profiles VALUES (?,?,?,?,?,?,?)").run(top[i].wallet, name, name.toLowerCase(), avatar, NOW, NOW, NOW);
+  const server = await startServer(store, port, "127.0.0.1", undefined, board, profiles);
+  return { store, board, server, profiles };
 }
 
 function account(name, patch) {
@@ -56,6 +68,15 @@ export function seatAccounts(owner, kinds) {
     accounts[tableAddresses(config).runtime.toBase58()] = acc("AAAA", kind === "stalled" ? DELEGATION_PROGRAM_ID : PROGRAM_ID);
   });
   return { ledgers, accounts };
+}
+/** A table on the base layer with these players seated (empty text = open seat). */
+export function tableAccounts(address, wallets) {
+  const config = new PublicKey(address), keys = [...wallets, ...Array(6)].slice(0, 6).map((w) => (w ? new PublicKey(w) : PublicKey.default)), seated = keys.reduce((m, k, i) => m | (k.equals(PublicKey.default) ? 0 : 1 << i), 0);
+  const acc = (data, program) => ({ data: [data, "base64"], executable: false, lamports: 1_000_000, owner: program.toBase58(), rentEpoch: 0, space: 0 });
+  return {
+    [address]: acc(account("TableConfig", (c) => { c.max_seats = 6; c.status = 1; c.seated = seated; c.wallets = keys; c.boot = 1_000_000n; c.min_buy_in = 40_000_000n; c.max_buy_in = 200_000_000n; c.refund_timeout_secs = 1800; c.last_sync_time = BigInt(Math.floor(Date.now() / 1000)); }), PROGRAM_ID),
+    [tableAddresses(config).runtime.toBase58()]: acc(account("TableRuntime", (r) => { r.config = config; r.max_seats = 6; r.occupied = seated; r.wallets = keys; r.boot = 1_000_000n; r.stacks = keys.map(() => 100_000_000n); }), DELEGATION_PROGRAM_ID),
+  };
 }
 /** Runs in the page before the app: a connected test wallet, Solana's answers, and (optionally) no API. */
 export function pageSetup({ who, seats = { ledgers: [], accounts: {} }, api, apiOffline = false }) {

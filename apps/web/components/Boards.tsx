@@ -13,6 +13,7 @@ import { Sol } from "./Sol";
 import { useCompanions } from "@/lib/arena";
 import { hashIndex, short, sol } from "@/lib/format";
 import { LOBBY, type Board } from "@/lib/lobby";
+import { useProfiles } from "@/lib/profile";
 import { useWallet } from "@/lib/wallet";
 import { toView, viewW } from "@/lib/viewport";
 
@@ -24,6 +25,7 @@ const BOARDS: { id: Board; level: string; tag: string; accent: string; glow: str
 
 export function Boards() {
   const { tables, failed } = useLobby();
+  const profiles = useProfiles((tables ?? []).flatMap((t) => t.seated)); // CF-115: names and picked avatars
   const { wallet } = useWallet();
   const companions = useCompanions(8_000);
   const botNames = new Map((companions?.bots ?? []).map((b) => [b.wallet, b.name]));
@@ -89,7 +91,7 @@ export function Boards() {
           const seats = t?.seated.length ?? 6;
           const mine = !!you && !!t?.seated.includes(you);
           const full = !!t && taken >= seats;
-          const avatars = avatarIndexes(t?.seated ?? [], hashIndex);
+          const avatars = avatarIndexes(t?.seated ?? [], hashIndex, (w) => profiles.get(w)?.avatar);
           return (
             <section
               key={b.id}
@@ -137,7 +139,7 @@ export function Boards() {
                 <div className="bd-seats" aria-label="Seats">
                   {(t?.seated ?? Array.from({ length: 6 }, () => null)).map((w, s) =>
                     w ? (
-                      <span key={s} className={`bd-seat ${w === you ? "is-you" : ""}`} title={w === you ? "You" : botNames.has(w) ? `${botNames.get(w)} (bot, leaves when another player joins)` : short(w)}>
+                      <span key={s} className={`bd-seat ${w === you ? "is-you" : ""}`} title={w === you ? "You" : botNames.has(w) ? `${botNames.get(w)} (bot, leaves when another player joins)` : (profiles.get(w)?.name ?? short(w))}>
                         <Avatar name={w === you ? "You" : short(w)} index={avatars.get(w) ?? hashIndex(w)} size={40} />
                         {botNames.has(w) && <i className="bd-bot">BOT</i>}
                       </span>

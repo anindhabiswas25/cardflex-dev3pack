@@ -18,6 +18,7 @@ import type { Board } from "@/lib/lobby";
 import type { useTee } from "@/lib/tee";
 import type { SeatView } from "@/lib/useTable";
 import type { TableArena } from "@/lib/arena";
+import type { ApiProfile } from "@/lib/api";
 
 // Seat spots in % of the scene (spot 0 = you, drawn in your own area below).
 const SPOTS = [
@@ -59,6 +60,8 @@ type Props = {
   n: number;
   anchor: number;
   avatars: Map<string, number>;
+  /** CF-115: players with a name or look. */
+  profiles: Map<string, ApiProfile>;
   pot: bigint;
   potKey: number;
   me: SeatView | null;
@@ -251,6 +254,7 @@ export function BoardTable(p: Props) {
               s={s}
               spot={SPOTS[spotOf(s.seat)]}
               avatar={s.wallet ? avatars.get(s.wallet) : undefined}
+              name={s.wallet ? p.profiles.get(s.wallet)?.name : undefined}
               turn={t.toAct === s.seat}
               who={s.wallet ? (p.bots?.has(s.wallet) ? { name: p.bots.get(s.wallet)!, kind: "bot" } : p.arena?.seats.get(s.seat)) : undefined}
               progress={progress}
@@ -558,9 +562,9 @@ export function BoardTable(p: Props) {
   );
 }
 
-function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onPick, cardsOut, handKey, dealDelay, who }: {
+function Seat({ s, spot, avatar, name, turn, progress, back, selectable, selected, onPick, cardsOut, handKey, dealDelay, who }: {
   who?: { name: string; kind: "agent" | "bot" | "human" };
-  s: SeatView; spot: { x: number; y: number }; avatar?: number; turn: boolean; progress: number; back: string; selectable: boolean; selected: boolean; onPick: () => void;
+  s: SeatView; spot: { x: number; y: number }; avatar?: number; name?: string | null; turn: boolean; progress: number; back: string; selectable: boolean; selected: boolean; onPick: () => void;
   cardsOut: boolean; handKey: string; dealDelay: (k: number) => number;
 }) {
   const style = { left: `${spot.x}%`, top: `${spot.y}%` };
@@ -577,8 +581,8 @@ function Seat({ s, spot, avatar, turn, progress, back, selectable, selected, onP
   const right = spot.x > 50;
   return (
     <div className={`tb-seat ${right ? "is-right" : ""}`} style={style} data-testid={`seat-${s.seat}`}>
-      <span className="tb-name">
-        {s.you ? "You" : who && who.kind !== "human" ? who.name : short(s.wallet)}
+      <span className="tb-name" title={s.wallet}>
+        {s.you ? "You" : who && who.kind !== "human" ? who.name : (name ?? short(s.wallet))}
         {who?.kind === "agent" && <em className="tb-ai" data-testid={`ai-${s.seat}`}>AI</em>}
         {who?.kind === "bot" && <em className="tb-ai is-bot" data-testid={`bot-${s.seat}`}>BOT</em>}
         {s.leaving ? " · leaving" : ""}

@@ -17,7 +17,19 @@ type BetStyle = "blind" | "seen";
 type Seat = { wallet: string; won: boolean; cards: number[]; firstBet: BetStyle | null };
 type Hand = Omit<RankHand, "seats"> & { seats: Seat[]; endReason: string; potBoots: number };
 type HandRef = { table: string; hand: string; cards: string[]; cardIds: number[]; handRank: string | null; potBoots: number; endReason: string };
-type Snapshot = { rows: Standing[]; rankOf: Map<string, number>; tallies: Map<string, Tally>; updatedAt: number };
+type Ranking = { rows: Standing[]; rankOf: Map<string, number>; tallies: Map<string, Tally> };
+export type Period = "all" | "month";
+type Snapshot = {
+  all: Ranking;
+  /** The calendar month (UTC) that `day` is in. `before`: ranks up to a week ago, for "up 3 this week". */
+  month: Ranking & { start: number; end: number; before: Map<string, number> };
+  day: number; updatedAt: number;
+};
+const DAY_MS = 86_400_000;
+const ranking = (days: Iterable<Map<string, Tally>>): Ranking => {
+  const tallies = addTallies(days), rows = standings(tallies);
+  return { tallies, rows, rankOf: new Map(rows.map((r) => [r.wallet, r.rank])) };
+};
 
 /** The player's first bet of the hand: before or after looking at their cards. */
 function firstBet(actions: Buffer, seat: number): BetStyle | null {
@@ -36,6 +48,8 @@ export class PlayerBoard {
   private readonly store: Store;
   private readonly agents?: AgentRecords;
   private readonly refreshMs: number;
+  private readonly from: number;
+  private readonly now: () => number;
   private days = new Map<number, { hands: Hand[]; tallies: Map<string, Tally> }>();
   private byWallet = new Map<string, Hand[]>();
   /** Days with hands that aren't scored yet (kept if a refresh fails half way). */
@@ -50,10 +64,12 @@ export class PlayerBoard {
   private checkedAt = -Infinity;
   private running: Promise<void> | null = null;
 
-  constructor(store: Store, agents?: AgentRecords, refreshMs = REFRESH_MS) {
+  constructor(store: Store, agents?: AgentRecords, refreshMs = REFRESH_MS, o: { /** Hands indexed before this (ms) never count for rank. */ from?: number; now?: () => number } = {}) {
     this.store = store;
     this.agents = agents;
     this.refreshMs = refreshMs;
+    this.from = o.from ?? 0;
+    this.now = o.now ?? Date.now;
   }
 
   /** Why there is no ranking right now, or null. */
@@ -110,20 +126,26 @@ export class PlayerBoard {
       this.dirty.clear();
       this.lastRow = this.handCount = 0;
     }
-    if (this.snap && !botsChanged && now.n === this.handCount) return;
+    const today = utcDay(this.now());
+    if (this.snap && !botsChanged && now.n === this.handCount && this.snap.day === today) return;
     await this.readHands(now.last);
     const isPerson = (w: string) => !bots.has(w);
     let t0 = performance.now();
     for (const [day, d] of this.days) {
       if (!botsChanged && !this.dirty.has(day)) continue;
-      d.tallies = scoreDay(d.hands, isPerson);
+      d.tallies = scoreDay(this.from ? d.hands.filter((h) => h.indexedAt >= this.from) : d.hands, isPerson);
       if (performance.now() - t0 > SLICE_MS) { await pause(); t0 = performance.now(); }
     }
-    const tallies = addTallies([...this.days.values()].map((d) => d.tallies));
-    const rows = standings(tallies);
+    await pause();
+    const all = ranking([...this.days.values()].map((d) => d.tallies));
+    await pause();
+    const date = new Date(today * DAY_MS), start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1), end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+    const daysTo = (last: number) => [...this.days].filter(([day]) => day >= utcDay(start) && day <= last).map(([, d]) => d.tallies);
+    const month = ranking(daysTo(utcDay(end) - 1));
+    const weekAgo = Math.max(utcDay(start), today - 7), before = weekAgo < today ? ranking(daysTo(weekAgo)).rankOf : new Map<string, number>();
     this.dirty.clear();
     this.bots = bots;
-    this.snap = { rows, rankOf: new Map(rows.map((r) => [r.wallet, r.rank])), tallies, updatedAt: Date.now() };
+    this.snap = { all, month: { ...month, start, end, before }, day: today, updatedAt: Date.now() };
     this.cards.clear();
   }
 
@@ -163,12 +185,13 @@ export class PlayerBoard {
   }
 
   /** One page of ranked players; null while ranking is paused. */
-  leaderboard(limit: number, offset: number) {
+  leaderboard(limit: number, offset: number, period: Period = "all") {
     if (!this.snap) return null;
+    const { rows } = this.snap[period], levels = this.snap.all.tallies;
     return {
-      total: this.snap.rows.length, updatedAt: this.snap.updatedAt,
-      rows: this.snap.rows.slice(offset, offset + limit).map((r) => ({
-        rank: r.rank, wallet: r.wallet, points: r.points, level: levelAt(r.points).level, hands: r.hands, wins: r.wins, winRate: winRate(r.wins, r.hands),
+      total: rows.length, updatedAt: this.snap.updatedAt, period, ...(period === "month" ? { start: this.snap.month.start, end: this.snap.month.end } : {}),
+      rows: rows.slice(offset, offset + limit).map((r) => ({
+        rank: r.rank, wallet: r.wallet, points: r.points, level: levelAt(levels.get(r.wallet)!.points).level, hands: r.hands, wins: r.wins, winRate: winRate(r.wins, r.hands),
         lastPlayedAt: this.byWallet.get(r.wallet)!.reduce((t, h) => Math.max(t, h.indexedAt), 0),
       })),
     };
@@ -186,7 +209,9 @@ export class PlayerBoard {
   }
 
   private buildCard(snap: Snapshot, wallet: string) {
-    const t = snap.tallies.get(wallet) ?? { points: 0, hands: 0, wins: 0 };
+    const none = { points: 0, hands: 0, wins: 0 }, t = snap.all.tallies.get(wallet) ?? none;
+    const m = snap.month.tallies.get(wallet) ?? none, mRank = snap.month.rankOf.get(wallet) ?? null, was = snap.month.before.get(wallet);
+    const above = mRank && mRank > 1 ? snap.month.rows[mRank - 2] : null;
     const hands = (this.byWallet.get(wallet) ?? []).sort(compareHands);
     const famous = new FamousHands<HandRef>();
     let verifiedWins = 0, streak = 0, blind = 0, seen = 0;
@@ -208,7 +233,15 @@ export class PlayerBoard {
       wallet,
       /** False for AI agents and house bots: they are never ranked. */
       person: !this.bots!.has(wallet),
-      rank: snap.rankOf.get(wallet) ?? null, rankedPlayers: snap.rows.length, handsToRank: handsToRank(t.hands), handsNeeded: HANDS_TO_RANK,
+      rank: snap.all.rankOf.get(wallet) ?? null, rankedPlayers: snap.all.rows.length, handsToRank: handsToRank(t.hands), handsNeeded: HANDS_TO_RANK,
+      month: {
+        rank: mRank, rankedPlayers: snap.month.rows.length, points: m.points, hands: m.hands, wins: m.wins, winRate: winRate(m.wins, m.hands),
+        /** Places gained in the last 7 days (less: lost); null if they weren't ranked then. */
+        moved: mRank && was ? was - mRank : null,
+        /** The player just above and the points that pass them. */
+        next: above ? { rank: above.rank, points: above.points - m.points + 1 } : null,
+        start: snap.month.start, end: snap.month.end,
+      },
       points: t.points, ...levelAt(t.points),
       countedHands: t.hands, wins: t.wins, winRate: winRate(t.wins, t.hands),
       verifiedHands: hands.length, verifiedWins,

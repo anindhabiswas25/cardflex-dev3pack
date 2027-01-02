@@ -11,6 +11,7 @@ import { readSettings } from "@/lib/settings";
 import { play } from "@/lib/sound";
 import { useTable } from "@/lib/useTable";
 import { useCompanions, useTableArena } from "@/lib/arena";
+import { useProfiles } from "@/lib/profile";
 import { useWallet } from "@/lib/wallet";
 import { Sol } from "./Sol";
 import { BoardTable } from "./BoardTable";
@@ -32,8 +33,9 @@ export function TableView({ tableId }: { tableId: string }) {
   // Rotate so my seat sits at the bottom.
   const anchor = t.mySeat ?? 0;
   const me = t.mySeat !== null ? t.seats[t.mySeat] : null;
-  // One character per player at this table (no two alike).
-  const avatars = avatarIndexes(t.seats.map((x) => x.wallet), hashIndex);
+  // One character per player at this table (no two alike, unless they picked the same).
+  const profiles = useProfiles(t.seats.map((x) => x.wallet)); // CF-115: names and picked avatars
+  const avatars = avatarIndexes(t.seats.map((x) => x.wallet), hashIndex, (w) => profiles.get(w)?.avatar);
   const showMeBottom = !!me && (t.mode === "seated" || t.mode === "leaving" || t.mode === "joining" || t.mode === "resume" || t.mode === "cashout");
   // After settlement the program empties the pot; show what was played for.
   const pot = t.gameLive && rt ? (rt.game.phase === 2 ? t.seats.reduce((a, x) => a + x.bet, 0n) : rt.game.pot) : 0n;
@@ -81,6 +83,7 @@ export function TableView({ tableId }: { tableId: string }) {
         n={n}
         anchor={anchor}
         avatars={avatars}
+        profiles={profiles}
         pot={pot}
         potKey={potKey}
         me={me}

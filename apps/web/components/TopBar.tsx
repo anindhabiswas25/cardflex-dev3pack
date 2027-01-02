@@ -8,9 +8,9 @@ import { MenuButton, MenuPanel, WalletMenu } from "./SiteNav";
 const LINKS = [
   { href: "/tables", label: "Tables" },
   { href: "/arena", label: "Arena" },
-  { href: "/leaderboard", label: "Leaderboard" },
   { href: "/rules", label: "Rules" },
   { href: "/verify", label: "Verify" },
+  { href: "/dashboard", label: "Dashboard" },
 ];
 
 // Top bar of every page except the landing page, in the landing page's style.

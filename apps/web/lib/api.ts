@@ -1,4 +1,4 @@
-// The read-only indexer API (services/api, ADR 0006). Amounts are lamport strings.
+// The indexer API (services/api, ADR 0006); profiles are saved in lib/profile.ts. Amounts are lamport strings.
 import { API_URL } from "./env";
 
 export type ApiSeat = { seat: number; wallet: string; startStack: string; bet: string; payout: string; net: string; cards: number[]; won: boolean };
@@ -32,10 +32,15 @@ export type ApiAgent = {
 
 /** CF-114: player ranks (docs/adr/0009-player-ranking.md). Times are when a hand was indexed. */
 export type LevelName = "Rookie" | "Bluffer" | "Captain" | "Queen" | "King";
-export type ApiRankRow = { rank: number; wallet: string; points: number; level: LevelName; hands: number; wins: number; winRate: number; lastPlayedAt: number };
-export type ApiLeaderboard = { total: number; updatedAt: number; rows: ApiRankRow[] };
+/** CF-115: a player's public name and look (docs/adr/0010-player-profiles.md). `avatar`: 1-8; null = the default. */
+export type ApiProfile = { name: string | null; avatar: number | null; updatedAt: number };
+/** The calendar month (UTC), counted on its own. `moved`: places gained in 7 days. */
+export type ApiMonth = { rank: number | null; rankedPlayers: number; points: number; hands: number; wins: number; winRate: number; moved: number | null; next: { rank: number; points: number } | null; start: number; end: number };
+export type ApiRankRow = { profile?: ApiProfile | null; rank: number; wallet: string; points: number; level: LevelName; hands: number; wins: number; winRate: number; lastPlayedAt: number };
+export type ApiLeaderboard = { total: number; updatedAt: number; period: "all" | "month"; start?: number; end?: number; rows: ApiRankRow[] };
 export type ApiCardHand = { table: string; hand: string; cards: string[]; cardIds: number[]; handRank: string | null; potBoots: number; endReason: string };
 export type ApiCard = {
+  profile?: ApiProfile | null; month: ApiMonth;
   wallet: string; person: boolean; rank: number | null; rankedPlayers: number; handsToRank: number; handsNeeded: number;
   points: number; level: LevelName; levelAt: number; nextLevel: { name: LevelName; at: number; pointsNeeded: number } | null;
   countedHands: number; wins: number; winRate: number; verifiedHands: number; verifiedWins: number;
@@ -44,7 +49,9 @@ export type ApiCard = {
 };
 
 export const api = {
-  leaderboard: (limit = 50, offset = 0) => get<ApiLeaderboard>(`/leaderboard?limit=${limit}&offset=${offset}`),
+  leaderboard: (limit = 50, offset = 0, period: "all" | "month" = "all") => get<ApiLeaderboard>(`/leaderboard?limit=${limit}&offset=${offset}&period=${period}`),
+  /** CF-115: wallet -> profile, for at most 50 wallets; those without one are left out. */
+  profiles: (wallets: string[]) => get<Record<string, ApiProfile>>(`/profiles?wallets=${wallets.join(",")}`),
   card: (wallet: string) => get<ApiCard>(`/players/${wallet}/card`),
   player: (wallet: string, limit = 50) => get<ApiPlayer>(`/players/${wallet}?limit=${limit}`),
   tableHands: (config: string, limit = 20) => get<ApiHand[]>(`/tables/${config}/hands?limit=${limit}`),
