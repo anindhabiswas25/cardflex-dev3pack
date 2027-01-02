@@ -123,6 +123,9 @@ starts, finishes or gets blocked. Newest entries first in the log.
   Answers still matter for Mainnet.
 
 ## Log
+- 2027-01-02 — CF-115 follow-ups (pushed, not deployed yet): "See cards" is sent again when another player's move lands
+  first (it was refused with `StaleAction`; `apps/web/lib/see.ts`, bets are never re-sent); `POST /profiles` answers 503
+  while the list of bots and agents can't be read, so nobody can take their names.
 - 2027-01-02 — CF-115, live on cardflex.live with CF-114 (web + API only: new `deploy-dev3pack.sh --site-only`, so the
   keeper, arena and bots kept running): players edit their name and avatar with a free wallet signature (ADR 0010; the
   API's first write, `POST /profiles`, in its own `profiles.db`); names show at tables, boards, hands and share images.

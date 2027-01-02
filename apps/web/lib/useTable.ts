@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { base, loadTable, sendWithSession, sendWithWallet, sessionConnection, walletConnection, type TableSnapshot } from "./chain";
 import { CATEGORY_LABEL, errorText, sol } from "./format";
 import { dropSession, loadSession, saveSession, type StoredSession } from "./session";
+import { seeCards } from "./see";
 import { dropExit, exitFor, saveExit, type PendingExit } from "./exits";
 import { useWallet } from "./wallet";
 
@@ -459,8 +460,17 @@ export function useTable(configStr: string) {
     })]);
   }), [run, per, session, config, live]);
 
+  /** See works out of turn, so another player's move can get in first: then it's sent again (lib/see.ts). */
+  const see = useCallback(() => run("Seeing", async () => {
+    if (!per || !session || !config || !live || !addrs) throw new Error("Not seated.");
+    const state = (r: TableRuntime) => ({ rt: r, hand: r.hand_no, seq: r.action_seq, open: r.phase === PHASE.DEALT, seen: !!r.game.seats[session.seat]?.seen });
+    await seeCards(state(live), ({ rt: r }) => sendWithSession(per, session.key, [actIx({
+      session: session.key.publicKey, config, action: ACTION.SEE, amount: 0n, expectedSeq: r.action_seq, dealingOrder: r.game.order.slice(0, r.game.n),
+    })]), async () => { const a = await per.getAccountInfo(addrs.runtime); return a ? state(decodeRuntime(a.data)) : null; });
+  }), [run, per, session, config, live, addrs]);
+
   const actions = useMemo(() => ({
-    see: () => send("Seeing", ACTION.SEE),
+    see,
     chaal: (double = false) => {
       const amt = double ? legal?.chaalDouble : legal?.chaal;
       return amt ? send(double ? "Raising" : "Betting", ACTION.CHAAL, amt) : Promise.resolve();
@@ -469,7 +479,7 @@ export function useTable(configStr: string) {
     show: () => send("Showing", ACTION.SHOW),
     sideShow: () => send("Asking for a Side Show", ACTION.SIDE_SHOW),
     respond: (accept: boolean) => send(accept ? "Accepting" : "Refusing", ACTION.SIDE_SHOW_RESPOND, accept ? 1n : 0n),
-  }), [send, legal]);
+  }), [send, see, legal]);
 
   /**
    * Leave now. On my turn mid-hand, pack first (otherwise the hand waits for
